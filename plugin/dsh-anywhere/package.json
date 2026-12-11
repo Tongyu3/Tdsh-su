@@ -1,0 +1,50 @@
+{
+  "name": "dsh-anywhere",
+  "version": "1.2.3",
+  "description": "跨公网双向远程遥控插件：端到端加密(AES-256-GCM)中继 + 二维码扫码绑定 + 手机/电脑角色与自定义命名，支持手机 Tdsh 与电脑 DSH 双向自然语言互控。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/crypto.js",
+    "lib/state.js",
+    "lib/transport.js",
+    "lib/executor.js",
+    "lib/files.js",
+    "lib/sessions.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "remote",
+    "anywhere",
+    "e2ee",
+    "qr"
+  ],
+  "license": "MIT"
+}

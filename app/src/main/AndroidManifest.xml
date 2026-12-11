@@ -1,0 +1,976 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 在应用自己的沙箱里下载 rootfs / Node，并让 DSH 访问 DeepSeek API -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 前台服务：让容器里的 dsh 进程在 App 退到后台后仍能存活 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- 开机/更新后预热容器（0.4.9.19）：让下一次点开 App 是秒开，而不是等一遍冷启动 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!--
+      电池优化豁免（2026-11-09 用户报告：更新后定时任务叫不醒）。
+      定时任务能不能触发，取决于进程能不能活到那一刻；Doze 一掐就全废。
+      声明它之后才能用 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 直接弹申请框。
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!--
+      悬浮窗（DSH 悬浮窗）：让 DSH 界面能浮在别的应用之上。
+      这是 appop 型特殊权限，**不能用 requestPermissions 申请**，
+      只能在运行时检查 Settings.canDrawOverlays() 并跳到
+      ACTION_MANAGE_OVERLAY_PERMISSION 让用户手动打开 —— 见 OverlayService。
+
+      ⚠️ 窗口里**绝不能加 FLAG_NOT_FOCUSABLE**：加了以后这个窗口永远不会
+      成为输入法目标，DSH 的输入框就再也弹不出软键盘（只能看不能打字）。
+      代价是浮层持有焦点，用 FLAG_NOT_TOUCH_MODAL 保证窗口外的触摸
+      仍然落到下面的应用上。
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!--
+      读写手机共享存储，让容器里的 DSH 能像文件管理器一样操作手机文件。
+      之所以可行：本 App 的 targetSdk = 28（为 W^X 豁免而选），
+      Android 11+ 对 targetSdk ≤ 29 的应用仍沿用**旧版存储模型**，
+      因此这两个权限即可获得共享存储的完整读写权限；
+      若 targetSdk ≥ 30 就只能走 SAF，做不到"文件管理器"级别的访问。
+      权限在运行时申请（Android 6+ 危险权限）。
+    -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+
+    <!--
+      权限自愈：把「无障碍」开关被系统/厂商策略关掉之后自动写回去。
+
+      这个权限的 protectionLevel 是 signature|privileged|development，
+      普通应用装完拿不到，但**带 development 标志的权限可以用 pm grant 单独授予**：
+
+          adb shell pm grant com.dshmobile.probe android.permission.WRITE_SECURE_SETTINGS
+
+      关键点：pm grant 的结果是**持久化**的（写进 packages.xml，
+      重启、清后台都不会掉），所以只需要做一次。
+      这也正是"懒人版"的可行形态 —— 一次性动作，之后 App 自己搞定。
+
+      没有它的时候，App 依然能检测到无障碍被关，但只能弹窗让用户手动去开。
+    -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!--
+      「所有文件访问」：让 DSH 能进 /sdcard/Android/data 与 obb 这类
+      普通存储权限够不到的目录。属于敏感权限，系统设置里要用户手动开一次。
+    -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <!--
+      麦克风：**只声明，安装时不会授予任何东西**。
+      Android 6+ 的危险权限本来就必须运行时申请，所以这不会让 App
+      "一装上就能听"；它只是让"申请"这件事成为可能。
+
+      为什么必须声明（这是个真实的坑）：
+      未在清单里声明的权限，运行时申请会被系统**直接拒绝且不弹框**，
+      连 WebView 的音频捕获请求也会一起被拒 —— 表现是网页调用
+      getUserMedia 立刻失败，用户完全看不到任何授权提示。
+
+      用途：让容器里的 DSH 页面能用本地语音识别（getUserMedia / MediaRecorder）。
+      授权时机有两个，都由用户自己决定：
+        · 网页真的请求麦克风时，MainActivity.onPermissionRequest 弹系统授权框；
+        · 或者用户主动去「手机控制 → 麦克风权限」点一下。
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!--
+      相机（2026-11-15）：容器里的视觉模块要「不抢前台地拍一张」。
+      App 进程里用 Camera2 直接拍，用户只要在「手机权限 → 相机」里授一次权。
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!--
+      音频设置：**普通权限，装上即生效，不需要用户手动授权**。
+      它修的是 GitHub issue #4「语音输入启动失败：Could not start audio source」。
+
+      Chromium 从 100 多版起，选择输入/输出音频设备时要走
+      AudioManager.setCommunicationDevice()（以及早期的 setMode/setSpeakerphoneOn），
+      而 AudioManagerAndroid 在真正下手前会检查：
+          requires MODIFY_AUDIO_SETTINGS and RECORD_AUDIO
+      两条缺一条就直接 return false → 采集链路建不起来 → Blink 把它映射成
+      "Could not start audio source" → 页面上就是「语音识别失败」。
+
+      症状极具误导性：RECORD_AUDIO 明明已授权（appops=foreground、界面也显示已授予），
+      因为真正缺的是这一条**从来没申请过的普通权限**。
+      录制屏内声音（AudioCapture）的上混/下混也需要它。
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 手机感知（身体读数，默认关闭）：使用情况与步数，仅用户手动开启时使用 -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- Android 11+ 包可见性：让系统语音识别服务可被 SpeechRecognizer 发现 -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <!-- DSH Web UI 走 http://127.0.0.1:<port>，需要允许明文回环流量 -->
+    <application
+        android:name=".DshApp"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:requestLegacyExternalStorage="true"
+        android:usesCleartextTraffic="true"
+        android:largeHeap="true"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!--
+          MainActivity 本身**不再挂 LAUNCHER**，桌面入口交给下面那组 activity-alias。
+
+          ⚠️ 为什么要用别名：Android 不允许第三方 App 运行时换桌面图标 ——
+          manifest 里的 android:icon 必须是**编译进 APK 的资源**。
+          唯一可行的办法就是预先声明好几个 entry，每个带不同图标，
+          再用 PackageManager.setComponentEnabledSetting 只启用其中一个。
+
+          MainActivity 仍然 exported=true：老版本留下的桌面快捷方式指向的就是它，
+          不改的话用户升级后那一个图标会点不开。
+        -->
+        <!--
+          ⚠️ **launchMode 必须是 singleTask**（2026-10-15 修，GitHub issue #3）。
+
+          原来没设，走默认 standard —— 每次 startActivity 都**新建一个 MainActivity 实例**：
+            · 点通知栏「正在运行」→ 新实例 → 新 WebView → 全新加载 → 没有会话的落地页
+            · 桌面图标有 30 个 activity-alias 都指向本 Activity，从不同图标进来也会各开一个
+            · 新实例是空白会话页，旧实例还活着 —— 用户看到的"像两个独立应用实例、
+              返回键像在退出另一个应用"就是两个实例叠在任务栈里
+            · 「返回两次才恢复」= 正在弹出第二个实例
+
+          singleTask 之后全局只有一个实例：再次启动只走 onNewIntent 把它提前，
+          WebView 和当前会话原样保留，不会重新加载。
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|layoutDirection|locale|mcc|mnc|touchscreen"
+            android:label="@string/app_name" />
+
+        <!--
+          桌面图标可选配色。同一套前景图（那只鲸鱼），只换背景色。
+          一次只启用一个 —— 由 IconSwitcher.apply() 保证，
+          而且要**先启用新的、再禁用旧的**，中间不能出现"一个都没启用"的空档
+          （那会让桌面图标直接消失）。
+        -->
+        <activity-alias
+            android:name=".IconWhite"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_white"
+            android:roundIcon="@mipmap/ic_launcher_white"
+            android:label="@string/app_name"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconSky"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_sky"
+            android:roundIcon="@mipmap/ic_launcher_sky"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconMint"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_mint"
+            android:roundIcon="@mipmap/ic_launcher_mint"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconLilac"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_lilac"
+            android:roundIcon="@mipmap/ic_launcher_lilac"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconPeach"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_peach"
+            android:roundIcon="@mipmap/ic_launcher_peach"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconForest"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_forest"
+            android:roundIcon="@mipmap/ic_launcher_forest"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconNavy"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_navy"
+            android:roundIcon="@mipmap/ic_launcher_navy"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconInk"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_ink"
+            android:roundIcon="@mipmap/ic_launcher_ink"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
+          用户投稿的图标（「uu们添加的图标」分类）。
+
+          为什么它们也得做成别名：同上的限制 —— 桌面图标只能是编译进 APK 的资源，
+          所以每张用户投稿的图都要在这里占一个 entry。
+          图片资源由 tools/make-user-icons.ps1 从 tools/usericons-raw/ 里的原图生成，
+          新增一张的步骤：图片放进那个目录 → 改脚本里的表 → 重跑脚本 →
+          在这里加一个别名 → IconSwitcher.all() 里加一行（同 id）。
+        -->
+        <activity-alias
+            android:name=".IconUu01"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu01"
+            android:roundIcon="@mipmap/ic_launcher_uu01"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu02"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu02"
+            android:roundIcon="@mipmap/ic_launcher_uu02"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu03"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu03"
+            android:roundIcon="@mipmap/ic_launcher_uu03"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu04"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu04"
+            android:roundIcon="@mipmap/ic_launcher_uu04"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu05"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu05"
+            android:roundIcon="@mipmap/ic_launcher_uu05"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu06"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu06"
+            android:roundIcon="@mipmap/ic_launcher_uu06"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu07"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu07"
+            android:roundIcon="@mipmap/ic_launcher_uu07"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu08"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu08"
+            android:roundIcon="@mipmap/ic_launcher_uu08"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu09"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu09"
+            android:roundIcon="@mipmap/ic_launcher_uu09"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu10"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu10"
+            android:roundIcon="@mipmap/ic_launcher_uu10"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu11"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu11"
+            android:roundIcon="@mipmap/ic_launcher_uu11"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu12"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu12"
+            android:roundIcon="@mipmap/ic_launcher_uu12"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu13"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu13"
+            android:roundIcon="@mipmap/ic_launcher_uu13"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu14"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu14"
+            android:roundIcon="@mipmap/ic_launcher_uu14"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu15"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu15"
+            android:roundIcon="@mipmap/ic_launcher_uu15"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu16"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu16"
+            android:roundIcon="@mipmap/ic_launcher_uu16"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu17"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu17"
+            android:roundIcon="@mipmap/ic_launcher_uu17"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu18"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu18"
+            android:roundIcon="@mipmap/ic_launcher_uu18"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu19"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu19"
+            android:roundIcon="@mipmap/ic_launcher_uu19"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu20"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu20"
+            android:roundIcon="@mipmap/ic_launcher_uu20"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu21"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu21"
+            android:roundIcon="@mipmap/ic_launcher_uu21"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu22"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu22"
+            android:roundIcon="@mipmap/ic_launcher_uu22"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu23"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu23"
+            android:roundIcon="@mipmap/ic_launcher_uu23"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu24"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu24"
+            android:roundIcon="@mipmap/ic_launcher_uu24"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu25"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu25"
+            android:roundIcon="@mipmap/ic_launcher_uu25"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu26"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu26"
+            android:roundIcon="@mipmap/ic_launcher_uu26"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 第三批投稿图标（uu27~uu30，同一位画师的女仆系列） -->
+        <activity-alias
+            android:name=".IconUu27"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu27"
+            android:roundIcon="@mipmap/ic_launcher_uu27"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu28"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu28"
+            android:roundIcon="@mipmap/ic_launcher_uu28"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu29"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu29"
+            android:roundIcon="@mipmap/ic_launcher_uu29"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IconUu30"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_uu30"
+            android:roundIcon="@mipmap/ic_launcher_uu30"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
+          常驻服务：维持 dsh web 进程。targetSdk 28 故无需 foregroundServiceType。
+          stopWithTask="false"：用户把 App 从最近任务划掉时**不跟着死** ——
+          划掉卡片是"不想看界面"，不是"关掉容器"（见 DshService.onTaskRemoved）。
+        -->
+        <service
+            android:name=".DshService"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <!--
+          DSH 悬浮窗：在其他应用之上显示一个可交互的 DSH 界面（覆层窗口）。
+          必须先是前台服务再 addView —— Android 14+ 会移除"非前台服务添加的 overlay 窗口"。
+        -->
+        <service
+            android:name=".OverlayService"
+            android:exported="false" />
+
+        <!--
+          实时进度悬浮条（灵动岛）：只读胶囊，浮在其它应用上方显示 agent 状态。
+          数据读 /sdcard/.dsh-phone/hud.json（容器里 watchdog / phone_hud 写）。
+          开关走 PhoneBridge 的 /hud?on=1|0，以及「手机权限」页的开关。
+          权限复用上面已声明的 SYSTEM_ALERT_WINDOW。
+
+          与上面的 OverlayService 的区别：那个是**可交互**的 DSH 浮窗；
+          这个是**完全只读**的胶囊（NOT_FOCUSABLE + NOT_TOUCHABLE），
+          浮在谁上面都不影响下层应用的交互。
+        -->
+        <service
+            android:name=".HudOverlayService"
+            android:exported="false" />
+
+        <!--
+          手机控制的无障碍服务。
+          注意：它不会修改系统任何东西 —— 只是请求用户在「设置 → 无障碍」里手动开启，
+          真正的授权边界是 App 内的应用白名单。
+        -->
+        <service
+            android:name=".DshAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- 手机感知（身体读数，默认关闭）：仅在用户启用后记录通知来源包名与时刻，不读内容 -->
+        <service
+            android:name=".BodyNotifListener"
+            android:exported="true"
+            android:label="@string/notif_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- 悬浮球图标选择（换图标不用重启 App，所以这页很轻） -->
+        <activity
+            android:name=".BallIconActivity"
+            android:exported="false"
+            android:label="悬浮球图标" />
+
+        <!-- 悬浮球设置页：图标/大小/气泡大小/自动出现/操作教程，都在这里 -->
+        <activity
+            android:name=".BallSettingsActivity"
+            android:exported="false"
+            android:label="悬浮球设置" />
+
+        <!-- 白名单配置界面 -->
+        <activity
+            android:name=".AppControlActivity"
+            android:exported="false"
+            android:label="手机控制" />
+
+        <!-- 插件市场：列出 npm 上的 dsh 插件并一键安装 -->
+        <activity
+            android:name=".PluginMarketActivity"
+            android:exported="false"
+            android:label="插件市场" />
+
+        <!-- 应用白名单：勾选允许 DSH 操作的 App（整屏，列表才是主角） -->
+        <activity
+            android:name=".WhitelistActivity"
+            android:exported="false"
+            android:label="应用白名单" />
+
+        <!--
+          容器常驻服务：给 CLIProxyAPI 这类**本地代理**用 ——
+          它必须先跑起来客户端才连得上，而它自己没有任何"启动键"。
+          配一次，App 负责自启 + 挂了重拉。
+        -->
+        <activity
+            android:name=".ServicesActivity"
+            android:exported="false"
+            android:label="容器常驻服务" />
+
+        <!-- 内核升级：检测 DSH 版本 → 一键升级 -->
+        <activity
+            android:name=".UpgradeActivity"
+            android:exported="false"
+            android:label="DSH 内核升级" />
+
+        <!-- 桌面图标配色选择（通知栏图标跟着一起换） -->
+        <activity
+            android:name=".IconActivity"
+            android:exported="false"
+            android:label="桌面图标" />
+
+        <!-- 更新日志：装上新版本第一次进界面弹的那次提示，内容就是这个页 -->
+        <activity
+            android:name=".ChangelogActivity"
+            android:exported="false"
+            android:label="更新日志" />
+
+
+        <!-- 中转站：自定义提供方（写进容器里的 DSH 设置，密钥只留本机） -->
+        <activity
+            android:name=".RelayActivity"
+            android:exported="false"
+            android:label="中转站" />
+
+        <!--
+          虚拟屏自动化：群友「如月雨露」做的受信任虚拟屏方案，
+          两个守护 dex 随 APK 的 assets/vsd 分发，本页负责装与启停。
+        -->
+        <activity
+            android:name=".VScreenActivity"
+            android:exported="false"
+            android:label="虚拟屏自动化" />
+
+        <!--
+          容器终端：在手机上直接敲容器里的命令。
+          每条命令起一个独立的 proot 会话（与正在跑的 DSH 共享 rootfs，不是同一个进程）。
+        -->
+        <activity
+            android:name=".TerminalActivity"
+            android:exported="false"
+            android:label="容器终端"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!--
+          历史备份：一键把全部会话压成 zip（放到 /sdcard/Download/Tdsh备份），
+          以及把备份拆开合并回容器。只读写会话目录，不动 App 其它数据。
+        -->
+        <activity
+            android:name=".HistoryBackupActivity"
+            android:exported="false"
+            android:label="历史备份" />
+
+        <!-- 「手机权限」大类：把手机控制/白名单/插件市场/常驻服务/内核升级/桌面图标收在一起 -->
+        <activity
+            android:name=".PhonePermActivity"
+            android:exported="false"
+            android:label="手机权限" />
+
+        <!--
+          录制屏幕内声音：**只负责向系统要投影令牌**，拿到就自己结束。
+          半透明主题 + 不进最近任务 —— 用户不该看到任何界面，只看到系统确认框。
+        -->
+        <activity
+            android:name=".AudioCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!--
+          悬浮语音指令权限代理页：长按悬浮球 / 原子岛收音时若尚未授予麦克风权限，
+          由此透明 Activity 弹出系统 RECORD_AUDIO 授权框，授完即刻自动进入收音。
+        -->
+        <activity
+            android:name=".VoicePermActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!--
+          DSH 内置输入法：唯一目的是"用键盘的方式"把文字送进微信这类
+          会拦截 ACTION_SET_TEXT / input text 的应用。
+
+          它平时不该被用户选中 —— App 会在需要时用 WRITE_SECURE_SETTINGS
+          临时把默认输入法切到它，用完再切回用户原来的那个。
+          BIND_INPUT_METHOD 是系统要求的权限，只有系统能绑，别的应用绑不上。
+        -->
+        <service
+            android:name=".DshImeService"
+            android:exported="true"
+            android:label="DSH 输入"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <!--
+          Shizuku 客户端必需的一环：Shizuku 通过这个 ContentProvider 把 binder 交给本应用。
+          android:permission=INTERACT_ACROSS_USERS_FULL 是为了**阻止普通应用**访问它 ——
+          这是 Shizuku 官方文档规定的写法，不是我们额外要的权限。
+          没有装 Shizuku 的手机上，这个 provider 就是静静地待着，不会报错。
+        -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!--
+          「用别的应用打开」必需的 FileProvider。
+
+          为什么不能直接把 file:// 塞进 Intent：本 App 的 targetSdk = 28，
+          Android 7.0 起对 targetSdk ≥ 24 的应用会抛 FileUriExposedException。
+          所以必须换成 content:// 并临时授予读权限，见 {@link OpenWith}。
+
+          exported=false + grantUriPermissions=true 是标准组合：
+          别的应用拿不到这个 provider，只能通过我们显式授权的那一个 URI 读。
+          能暴露哪些目录由 res/xml/file_paths.xml 决定。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!--
+          SAF DocumentsProvider：将应用私有数据目录（会话、插件、配置文件、运行环境）
+          直接暴露给 MT 管理器 / 系统「文件」应用，免 Root 即可直接浏览、备份和编辑。
+        -->
+        <provider
+            android:name=".TdshDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <!--
+          开机 / 应用更新后预热容器（0.4.9.19）。
+          不预热的话每次冷开 App 都要等容器里 node 重新加载一遍（实测 13~15 秒）；
+          先把它拉起来，用户点开就是秒开。容器没装好时自己会跳过。
+        -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

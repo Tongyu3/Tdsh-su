@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name / a11y_desc / notif_listener_label 由 flavor 资源（src/tdsh 与 src/su）分别提供 -->
+</resources>

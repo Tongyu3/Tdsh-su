@@ -1,0 +1,38 @@
+# ── 签名与密钥：绝对不能提交 ──────────────────────────────
+# 泄漏 release.keystore 等于把"以你的名义发布升级包"的能力交给别人。
+*.keystore
+*.jks
+keystore.properties
+*.keystore.bak
+*.properties.bak
+
+# ── 本机路径（含你的 SDK 绝对路径）────────────────────────
+local.properties
+
+# ── 构建产物 ──────────────────────────────────────────────
+build/
+.gradle/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# ── IDE ───────────────────────────────────────────────────
+.idea/
+*.iml
+.vscode/
+captures/
+
+# ── 系统杂物 ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# ── 调试用的临时截图（想留证据就单独放 docs/img/）────────
+/shot*.png
+/*.png
+!/docs/**/*.png
+!/app/src/main/assets/vsd/*.dex

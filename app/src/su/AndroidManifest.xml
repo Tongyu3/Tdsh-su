@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <application>
+        <!-- Tdsh—su 专属：dsh-anywhere 远程遥控原生扫码页（仅合入 su flavor，主版 tdsh 无此 Activity） -->
+        <activity
+            android:name="com.dshmobile.probe.QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+    </application>
+</manifest>

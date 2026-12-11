@@ -1,0 +1,4 @@
+# dsh-anywhere 配置层（id 必须与 lib/index.js 中的 export const name = 'anywhere' 一致）
+- insert:
+    - id: anywhere
+      name: dsh-anywhere
