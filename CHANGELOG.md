@@ -6,6 +6,30 @@
 
 ---
 
+## v0.1.2-su-r2（第 6 版）
+
+### 内核热修补、零 proot 自动修复重构与容器终端修复
+- **修复：DSH `0.3.0-rc.1` 内核 `dsh-system-prompt` 退役段落缺少 `order` 导致会话永久损坏** —— 新增纯 Java 幂等内核热修补（`KernelUpgrade.applyKnownKernelHotfixes`），在安装、每次启动、快照恢复与钩子巡检时自动为 `appendRetirement()` 与 `appendSection()` 补齐数字 `order` 兜底，彻底消除 `system/message carries non-JSON-serializable data (UNKNOWN)` 致命报错。
+- **重做：容器自动修复与钩子体检系统全面适配 `0.3.x` 与零 proot 架构** —— 彻底移除写死的 `0.2.` 版本校验与硬编码 `/sdcard/.dsh-phone` 路径；修复前自动重建精简 glibc/包装脚本、清锁、补可执行位（含 `node-pty` `spawn-helper`）、同步实时 DNS 与 `su-preload.cjs` 并应用内核热修补；深度修复优先启用纯 Java 零 SIGBUS 引擎；钩子体检新增内核热修补与网络预加载自检，重启改用 `requestManualRestart` 确保持久生效。
+- **修复：设置内「容器终端」连不上、常用命令报错与无法中止** —— 加固 `SuRuntime.buildDirectShellProcess`（自动确保 `$HOME`/`tmp`、可执行位与 `/system/bin/sh` 兜底），显示真实退出码与精准失败原因并新增「中止」按钮；将「网络自检」从缺失的 `curl` 改为 Node `fetch` 直测，修正系统信息与进程命令对 Android Toybox 的兼容。
+- **修复：启动界面与设置/容器终端顶部超出手机状态栏** —— 启动页外套可滚动容器并严格避让状态栏与挖孔（不影响默认全屏壁纸覆盖）；原生页面骨架（`Ui.scaffold` / `fixedPage` / `page`）在 Android 11–17 统一启用精确 `WindowInsets` 避让，彻底解决顶部文字被状态栏裁切的问题。
+
+---
+
+## v0.1.2-su-r1（第 5 版）
+
+- **修复：新版本完全无网络（`NODE_OPTIONS` 覆盖导致 `su-preload.cjs` 预加载失效）** —— 改为经 `Env.mergeNodeOptions` 安全合并；优化 `su-preload.cjs` 裸机 DNS 链路（优先宿主 `/net/resolve`，过滤无效 `fe80::` 地址）并将 `/net/resolve` 迁入控制桥无阻塞快路径。
+- **修复：安卓 Web 通知桥（`window.Notification`）完全无效** —— 无条件接管 WebView 空壳 `window.Notification`、补齐 `POST_NOTIFICATIONS` 与 `NotificationManager.areNotificationsEnabled()`、升级 `IMPORTANCE_HIGH` 通道并在 `onPageFinished` 兜底重注垫片，控制桥新增 `/notify` 快路径。
+
+---
+
+## v0.1.2-su（第 4 版）
+
+- **更新：全面适配全新 DSH `0.3.0-rc.1` 内核（纯 Java 零 proot 660 包锁表）** —— 补全 `node-addon-require-builtin-linux-arm64-gnu` 与 `rg` 权限自检，按需跳过 240 MB `libreoffice-kit-linux-arm64-glibc`，原生兼容 `node:sqlite`。
+- **新增：适配 DSH `0.3.0` 新特性安卓原生接口** —— 开放免手势媒体播放 + `AudioContext` 自动唤醒、HttpOnly Cookie 认证、`window.Notification` 通知桥、`navigator.share` 分享桥与剪贴板兜底；随包插件升至 `dsh-mobile-ui@1.0.12`。
+
+---
+
 ## v0.4.10.3（第 110 版）
 
 ### 启动速度与运行时性能优化
