@@ -1,4 +1,5 @@
 // lib/crypto.js —— 端到端加密（AES-256-GCM）、绑定二维码 URI 编解码、防重放
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 import crypto from 'node:crypto'
 
 export const DEFAULT_RELAY_URL = 'wss://broker.emqx.io:8084/mqtt'

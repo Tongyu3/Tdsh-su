@@ -10,7 +10,7 @@
  *   tag = "v1"
  *   new_sqlite_classes = ["RelayRoom"]
  *
- * 部署后在手机与电脑的 DSH「设置 → 远程遥控 → 中继通道设置」填入：
+ * 部署后在手机与电脑的 DSH「设置 → Anywhere → 中继通道（高级）」填入：
  *   wss://<你的worker>.workers.dev/ws
  */
 export default {

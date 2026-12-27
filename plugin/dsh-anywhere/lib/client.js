@@ -1,10 +1,11 @@
 /**
- * dsh-anywhere 客户端设置页 UI（设置 → 远程遥控）
+ * dsh-anywhere 客户端 UI（右侧边栏「dsh anywhere」+ 设置「Anywhere」）
+ * Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
  *
  * 零第三方依赖：
  *   · 内置完整 ISO/IEC 18004 QR Code (Version 1~12, Byte Mode, ECC-M) SVG 生成器；
- *   · 手机端（Tdsh—su）提供原生「📷 扫码绑定」按钮，直连 Camera2 + ZXing 实时扫码；
- *   · 支持设置「此设备为：手机 / 电脑」+ 自定义设备名 + 已绑定设备在线状态 / Ping / 遥控测试 + 切换自建中继。
+ *   · 移动端提供原生「扫码绑定」能力，直连 Camera2 + ZXing 实时扫码；
+ *   · 设置页统一收口为单一「Anywhere」入口，右侧边栏保留「dsh anywhere」双栏文件与对话互传。
  */
 window.__ModuleLoader__.load({
   id: "dsh-anywhere",
@@ -16,6 +17,27 @@ window.__ModuleLoader__.load({
     const react = require("react");
     const h = react.createElement;
     const PKG = "dsh-anywhere";
+    const CLIENT_VER = "1.3.0";
+    const CLIENT_ORIGIN = Object.freeze({
+      plugin: PKG,
+      version: CLIENT_VER,
+      author: "Tongyu3",
+      repo: "https://github.com/Tongyu3/dsh-anywhere",
+      license: "MIT",
+      signature: (typeof atob === "function"
+        ? atob("ZHNobzovL1Rvbmd5dTMvZHNoLWFueXdoZXJlOk1JVDoyMDI2")
+        : "dsho://Tongyu3/dsh-anywhere:MIT:2026"),
+    });
+    try {
+      if (!Object.prototype.hasOwnProperty.call(window, "__dshAnywhereOrigin")) {
+        Object.defineProperty(window, "__dshAnywhereOrigin", {
+          value: CLIENT_ORIGIN,
+          writable: false,
+          configurable: false,
+          enumerable: true,
+        });
+      }
+    } catch {}
 
     // ═══════════════════════════════════════════════════════════════════════
     // 纯 JS 离线 QR Code 编码器（Version 1~12, ECC-M, Byte Mode, 零依赖）
@@ -450,594 +472,7 @@ window.__ModuleLoader__.load({
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 设置页主体：设置 → 远程遥控
-    // ═══════════════════════════════════════════════════════════════════════
-    const S = {
-      wrap: { display: "flex", flexDirection: "column", gap: 14, paddingBottom: 24, fontSize: 13 },
-      card: {
-        border: "1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.28))",
-        borderRadius: 12,
-        padding: "12px 14px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-      },
-      titleRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
-      title: { fontSize: 14, fontWeight: 600 },
-      sub: { fontSize: 12, opacity: 0.7, lineHeight: 1.5 },
-      row: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
-      input: {
-        flex: 1,
-        minWidth: 140,
-        padding: "7px 10px",
-        borderRadius: 8,
-        border: "1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.35))",
-        background: "transparent",
-        color: "inherit",
-        fontSize: 13,
-        outline: "none",
-      },
-      btn: {
-        padding: "7px 12px",
-        borderRadius: 8,
-        border: "1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.35))",
-        background: "transparent",
-        color: "inherit",
-        fontSize: 12,
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-      },
-      btnPrimary: {
-        padding: "8px 14px",
-        borderRadius: 8,
-        border: "1px solid transparent",
-        background: "#2563EB",
-        color: "#FFFFFF",
-        fontSize: 13,
-        fontWeight: 600,
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-      },
-      roleBtn: (active) => ({
-        flex: 1,
-        padding: "9px 12px",
-        borderRadius: 10,
-        border: active ? "1.5px solid #2563EB" : "1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.32))",
-        background: active ? "rgba(37, 99, 235, 0.14)" : "transparent",
-        color: "inherit",
-        fontWeight: active ? 600 : 400,
-        fontSize: 13,
-        cursor: "pointer",
-        textAlign: "center",
-      }),
-      peerItem: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-        padding: "9px 10px",
-        borderRadius: 10,
-        border: "1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.24))",
-        flexWrap: "wrap",
-      },
-      badge: (bg, fg) => ({
-        display: "inline-block",
-        padding: "2px 8px",
-        borderRadius: 999,
-        fontSize: 11,
-        fontWeight: 600,
-        background: bg,
-        color: fg,
-      }),
-      toast: {
-        padding: "8px 12px",
-        borderRadius: 8,
-        fontSize: 12,
-        background: "rgba(37, 99, 235, 0.14)",
-        border: "1px solid rgba(37, 99, 235, 0.35)",
-        lineHeight: 1.5,
-        wordBreak: "break-word",
-      },
-    };
-
-    function AnywhereSettings() {
-      const [snap, setSnap] = react.useState(null);
-      const [err, setErr] = react.useState("");
-      const [msg, setMsg] = react.useState("");
-      const [nameInput, setNameInput] = react.useState("");
-      const [bindInput, setBindInput] = react.useState("");
-      const [relayInput, setRelayInput] = react.useState("");
-      const [showAdv, setShowAdv] = react.useState(false);
-      const [testTask, setTestTask] = react.useState("");
-      const [testTarget, setTestTarget] = react.useState("");
-      const [expandedTask, setExpandedTask] = react.useState(0);
-      const [busy, setBusy] = react.useState(false);
-      const nameDirty = react.useRef(false);
-      const relayDirty = react.useRef(false);
-
-      const load = react.useCallback(async (silent) => {
-        try {
-          const r = await api("state");
-          if (r && r.ok) {
-            setSnap(r);
-            setErr("");
-            if (!nameDirty.current) setNameInput(r.self?.name || "");
-            if (!relayDirty.current) setRelayInput(r.relay?.relayUrl || "");
-          } else if (!silent) {
-            setErr(r?.error || "读取远程遥控状态失败");
-          }
-        } catch (e) {
-          if (!silent) setErr(String(e && e.message ? e.message : e));
-        }
-      }, []);
-
-      react.useEffect(() => {
-        load(false);
-        const t = setInterval(() => load(true), 4500);
-        return () => clearInterval(t);
-      }, [load]);
-
-      const doBind = react.useCallback(async (rawCode) => {
-        const text = String(rawCode || "").trim();
-        if (!text) { setMsg("请先扫码或粘贴绑定口令"); return; }
-        setBusy(true);
-        setMsg("正在解析并绑定加密频道…");
-        try {
-          const r = await api("bind", { uri: text });
-          if (r && r.ok) {
-            setSnap(r);
-            setBindInput("");
-            relayDirty.current = false;
-            setRelayInput(r.relay?.relayUrl || "");
-            setMsg(`✅ 绑定成功！${r.boundPeerHint ? `已加入「${r.boundPeerHint}」的加密频道，` : ""}正在等待双方在线握手…`);
-            setTimeout(() => load(true), 1400);
-          } else {
-            setMsg("❌ 绑定失败：" + (r?.error || "未知错误"));
-          }
-        } finally {
-          setBusy(false);
-        }
-      }, [load]);
-
-      // 接收手机端原生扫码结果回调 window.__dshQrResult(text)
-      react.useEffect(() => {
-        const prev = window.__dshQrResult;
-        window.__dshQrResult = (scanned) => {
-          if (!scanned) {
-            setMsg("已取消扫码");
-            return;
-          }
-          setBindInput(String(scanned));
-          doBind(String(scanned));
-        };
-        return () => { window.__dshQrResult = prev; };
-      }, [doBind]);
-
-      const saveConfig = async (patch, tip) => {
-        setBusy(true);
-        try {
-          const r = await api("config", patch);
-          if (r && r.ok) {
-            setSnap(r);
-            if (tip) setMsg(tip);
-          } else {
-            setMsg("❌ 保存失败：" + (r?.error || "未知错误"));
-          }
-        } finally {
-          setBusy(false);
-        }
-      };
-
-      const startNativeScan = () => {
-        try {
-          if (hasNativeQrScan()) {
-            setMsg("正在打开扫码相机…");
-            window.DshAndroid.scanQrCode();
-          } else {
-            setMsg("当前环境不支持原生相机扫码，请使用手机端扫码或下方粘贴绑定口令");
-          }
-        } catch (e) {
-          setMsg("拉起扫码失败：" + (e?.message || e));
-        }
-      };
-
-      const decodeImageFile = async (ev) => {
-        const file = ev.target?.files?.[0];
-        ev.target.value = "";
-        if (!file) return;
-        if (typeof window.BarcodeDetector !== "function") {
-          setMsg("当前浏览器不支持离线图片二维码识别，请使用手机「📷 扫码绑定」或复制口令粘贴");
-          return;
-        }
-        try {
-          const bmp = await createImageBitmap(file);
-          const det = new window.BarcodeDetector({ formats: ["qr_code"] });
-          const res = await det.detect(bmp);
-          if (res && res[0] && res[0].rawValue) {
-            await doBind(res[0].rawValue);
-          } else {
-            setMsg("❌ 图片中未识别到二维码");
-          }
-        } catch (e) {
-          setMsg("❌ 识别图片失败：" + (e?.message || e));
-        }
-      };
-
-      const copyPairing = async () => {
-        const uri = snap?.pairing?.uri;
-        if (!uri) return;
-        try {
-          await navigator.clipboard.writeText(uri);
-          setMsg("✅ 已复制绑定口令（含端到端密钥，请仅粘贴到你自己的另一台设备）");
-        } catch {
-          setMsg("绑定口令：" + uri);
-        }
-      };
-
-      const doPing = async (peer) => {
-        setMsg(`正在端到端 Ping「${peer.name}」…`);
-        const r = await api("ping", { deviceId: peer.deviceId });
-        if (r && r.ok) {
-          setMsg(`🟢「${peer.name}」在线！端到端加密往返耗时 ${r.ms} ms`);
-          load(true);
-        } else {
-          setMsg(`⚪「${peer.name}」无响应：${r?.error || "离线"}`);
-        }
-      };
-
-      const doTestAsk = async () => {
-        const q = testTask.trim();
-        if (!q) return;
-        setBusy(true);
-        setMsg("📡 正在通过加密中继派发测试指令，请稍候…");
-        try {
-          const r = await api("ask", { target: testTarget, task: q, timeoutSec: 120 });
-          if (r && r.ok) {
-            setMsg(`✅ 来自「${r.peer?.name}」（${((r.ms || 0) / 1000).toFixed(1)}s）：\n` + (r.result?.transcript || r.result?.text || "已完成"));
-            setExpandedTask(0);
-            load(true);
-          } else {
-            setMsg("❌ 执行失败：" + (r?.error || "未知错误"));
-          }
-        } finally {
-          setBusy(false);
-        }
-      };
-
-      if (err && !snap) {
-        return h("div", { style: S.wrap },
-          h("div", { style: S.toast }, "⚠ " + err),
-          h("button", { style: S.btn, onClick: () => load(false) }, "重试连接")
-        );
-      }
-      if (!snap) {
-        return h("div", { style: { padding: 16, opacity: 0.7 } }, "正在加载远程遥控状态…");
-      }
-
-      const self = snap.self || {};
-      const relay = snap.relay || {};
-      const peers = snap.peers || [];
-      const connected = relay.status === "connected";
-      const statusBadge = connected
-        ? S.badge("rgba(16,185,129,.18)", "#10B981")
-        : relay.status === "connecting"
-          ? S.badge("rgba(245,158,11,.18)", "#F59E0B")
-          : S.badge("rgba(239,68,68,.18)", "#EF4444");
-      const statusLabel = connected ? "🟢 已联网在线" : (relay.status === "connecting" ? "🟡 连接中继…" : "🔴 未连接");
-
-      return h("div", { style: S.wrap },
-        // 顶部状态与提示
-        h("div", { style: S.titleRow },
-          h("div", { style: S.row },
-            h("span", { style: { fontSize: 15, fontWeight: 700 } }, "📡 跨设备远程遥控"),
-            h("span", { style: statusBadge }, statusLabel)
-          ),
-          h("button", {
-            style: S.btn,
-            onClick: async () => { await api("refresh", {}); load(false); setMsg("已广播在线探测"); },
-          }, "刷新在线")
-        ),
-        msg ? h("div", { style: Object.assign({}, S.toast, { whiteSpace: "pre-wrap" }) }, msg) : null,
-
-        // 1. 本机身份（手机 / 电脑 + 自定义命名）
-        h("div", { style: S.card },
-          h("div", { style: S.title }, "1. 本机身份与命名"),
-          h("div", { style: S.sub }, "设好角色和名称后，在另一台设备直接对 DSH 说「用电脑帮我…」「用手机…」「用" + (self.name || "本机") + "…」即可自动遥控。"),
-          h("div", { style: { fontSize: 12, fontWeight: 600, marginTop: 2 } }, "此设备为："),
-          h("div", { style: S.row },
-            h("button", {
-              style: S.roleBtn(self.role === "phone"),
-              onClick: () => saveConfig({ role: "phone" }, "✅ 已将本机设为「📱 手机」"),
-            }, "📱 手机"),
-            h("button", {
-              style: S.roleBtn(self.role === "pc"),
-              onClick: () => saveConfig({ role: "pc" }, "✅ 已将本机设为「💻 电脑」"),
-            }, "💻 电脑")
-          ),
-          h("div", { style: S.row },
-            h("input", {
-              style: S.input,
-              value: nameInput,
-              placeholder: "自定义设备名（如：我的电脑 / 书房主机 / 主力手机）",
-              onChange: (e) => { nameDirty.current = true; setNameInput(e.target.value); },
-            }),
-            h("button", {
-              style: S.btnPrimary,
-              disabled: busy,
-              onClick: () => {
-                nameDirty.current = false;
-                saveConfig({ name: nameInput.trim() || (self.role === "phone" ? "我的手机" : "我的电脑") }, "✅ 已更新设备名称");
-              },
-            }, "保存名称")
-          ),
-          h("label", { style: Object.assign({}, S.row, { cursor: "pointer", fontSize: 12 }) },
-            h("input", {
-              type: "checkbox",
-              checked: self.allowRemote !== false,
-              onChange: (e) => saveConfig({ allowRemote: e.target.checked }, e.target.checked ? "已开启允许被遥控" : "已关闭被遥控（本机仅可遥控他人）"),
-            }),
-            "允许已绑定的其他设备遥控本机 DSH（自动批准工具权限）"
-          ),
-          h("label", { style: Object.assign({}, S.row, { cursor: "pointer", fontSize: 12 }) },
-            h("input", {
-              type: "checkbox",
-              checked: self.allowRemoteFiles !== false,
-              onChange: (e) => saveConfig({ allowRemoteFiles: e.target.checked }, e.target.checked ? "已开启允许远程互访文件" : "已关闭远程互访文件"),
-            }),
-            "允许已绑定的其他设备远程浏览、预览与互传本机文件"
-          ),
-          h("div", { style: Object.assign({}, S.row, { marginTop: 4 }) },
-            h("button", {
-              style: S.btnPrimary,
-              onClick: () => openDualFileManager(""),
-            }, "📂 打开双栏文件管理（类 MT 管理器）"),
-            h("button", {
-              style: Object.assign({}, S.btnPrimary, { background: "#059669", borderColor: "#059669" }),
-              onClick: () => openDualSessionManager(""),
-            }, "💬 打开对话互传（历史对话同步）")
-          )
-        ),
-
-        // 2. 二维码与扫码绑定
-        h("div", { style: S.card },
-          h("div", { style: S.titleRow },
-            h("span", { style: S.title }, "2. 扫码绑定另一台设备"),
-            h("span", { style: S.badge("rgba(37,99,235,.15)", "#3B82F6") }, "AES-256-GCM 端到端加密")
-          ),
-          h("div", { style: S.sub },
-            hasNativeQrScan()
-              ? "在电脑端 DSH 打开「设置 → 远程遥控」显示二维码，点下方「📷 扫码绑定」一扫即连；或让另一台设备扫本机二维码。"
-              : "用手机端 Tdsh—su 打开「设置 → 远程遥控」点击「📷 扫码绑定」扫描下方二维码即可互通（无需同一 Wi-Fi）。"
-          ),
-          h("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "6px 0" } },
-            h(QrSvg, { value: snap.pairing?.uri || "", px: 184 }),
-            h("div", { style: S.row },
-              hasNativeQrScan()
-                ? h("button", { style: S.btnPrimary, disabled: busy, onClick: startNativeScan }, "📷 扫码绑定")
-                : null,
-              h("button", { style: S.btn, onClick: copyPairing }, "📋 复制绑定口令"),
-              h("button", {
-                style: S.btn,
-                disabled: busy,
-                onClick: async () => {
-                  const r = await api("reset-room", {});
-                  if (r && r.ok) { setSnap(r); setMsg("🔄 已生成全新加密房间与二维码，旧绑定已失效"); }
-                },
-              }, "🔄 重置二维码")
-            )
-          ),
-          h("div", { style: S.row },
-            h("input", {
-              style: S.input,
-              value: bindInput,
-              placeholder: "或粘贴另一台设备的绑定口令 (dsh-aw://v1?...)",
-              onChange: (e) => setBindInput(e.target.value),
-            }),
-            h("button", { style: S.btn, disabled: busy, onClick: () => doBind(bindInput) }, "口令绑定"),
-            typeof window.BarcodeDetector === "function"
-              ? h("label", { style: Object.assign({}, S.btn, { display: "inline-block" }) },
-                  "🖼 选图识别",
-                  h("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: decodeImageFile })
-                )
-              : null
-          )
-        ),
-
-        // 3. 已绑定设备列表 & 快速测试
-        h("div", { style: S.card },
-          h("div", { style: S.titleRow },
-            h("span", { style: S.title }, `3. 已绑定设备 (${peers.length})`),
-            h("span", { style: S.sub }, "两台设备只要同时开启并联网即自动重连")
-          ),
-          peers.length === 0
-            ? h("div", { style: S.sub }, "暂无已绑定设备。两台设备装好本插件后扫码即可出现。")
-            : peers.map((p) =>
-                h("div", { key: p.deviceId, style: S.peerItem },
-                  h("div", { style: { display: "flex", flexDirection: "column", gap: 2 } },
-                    h("div", { style: S.row },
-                      h("span", { style: { fontWeight: 600 } }, `${p.role === "phone" ? "📱" : "💻"} ${p.name}`),
-                      h("span", { style: S.badge(p.online ? "rgba(16,185,129,.16)" : "rgba(148,163,184,.18)", p.online ? "#10B981" : "#94A3B8") },
-                        p.online ? "在线" : "离线"),
-                      p.isDefault ? h("span", { style: S.badge("rgba(37,99,235,.16)", "#3B82F6") }, "★ 默认") : null
-                    ),
-                    h("div", { style: { fontSize: 11, opacity: 0.65 } },
-                      `${p.role === "phone" ? "手机" : "电脑"} · ${p.platform || "unknown"} · 可说「用${p.role === "phone" ? "手机" : "电脑"}」或「用${p.name}」`)
-                  ),
-                  h("div", { style: S.row },
-                    h("button", {
-                      style: S.btnPrimary,
-                      onClick: () => openDualFileManager(p.deviceId),
-                    }, "📂 文件"),
-                    h("button", {
-                      style: Object.assign({}, S.btnPrimary, { background: "#059669", borderColor: "#059669" }),
-                      onClick: () => openDualSessionManager(p.deviceId),
-                    }, "💬 对话"),
-                    h("button", {
-                      style: S.btn,
-                      onClick: () => saveConfig({ defaultTarget: p.isDefault ? "" : p.deviceId },
-                        p.isDefault ? "已取消默认目标" : `★ 已将「${p.name}」设为默认遥控目标`),
-                    }, p.isDefault ? "取消默认" : "设为默认"),
-                    h("button", { style: S.btn, onClick: () => doPing(p) }, "Ping"),
-                    h("button", {
-                      style: S.btn,
-                      onClick: async () => {
-                        const r = await api("unbind", { deviceId: p.deviceId });
-                        if (r && r.ok) { setSnap(r); setMsg(`已移除「${p.name}」`); }
-                      },
-                    }, "移除")
-                  )
-                )
-              ),
-          peers.length > 0
-            ? h("div", { style: Object.assign({}, S.row, { marginTop: 4 }) },
-                h("input", {
-                  style: Object.assign({}, S.input, { maxWidth: 110, flex: "0 0 auto" }),
-                  value: testTarget,
-                  placeholder: "目标(留空默认)",
-                  onChange: (e) => setTestTarget(e.target.value),
-                }),
-                h("input", {
-                  style: S.input,
-                  value: testTask,
-                  placeholder: "发一句测试指令给对端（如：查看当前目录和系统时间）",
-                  onChange: (e) => setTestTask(e.target.value),
-                }),
-                h("button", { style: S.btnPrimary, disabled: busy, onClick: doTestAsk }, "测试遥控")
-              )
-            : null
-        ),
-
-        // 4. 最近执行反馈（会话结束后双向可见完整输出）
-        h("div", { style: S.card },
-          h("div", { style: S.titleRow },
-            h("span", { style: S.title }, `4. 最近执行反馈 (${(snap.recentTasks || []).length})`),
-            h("span", { style: S.sub }, "会话结束后自动回传并留存完整结果")
-          ),
-          (snap.activeOutbound || []).map((a, idx) =>
-            h("div", { key: "out_" + idx, style: Object.assign({}, S.toast, { background: "rgba(245,158,11,.14)", borderColor: "rgba(245,158,11,.35)" }) },
-              `⏳ 正在等待「${a.targetName}」执行：${a.task}`
-              + (a.lastProgress?.toolCount ? `（已调用工具 ${a.lastProgress.toolCount} 次）` : "")
-              + (a.lastProgress?.textPreview ? `\n实时预览：${a.lastProgress.textPreview}` : "")
-            )
-          ),
-          (snap.activeInbound || []).map((a, idx) =>
-            h("div", { key: "in_" + idx, style: Object.assign({}, S.toast, { background: "rgba(16,185,129,.12)", borderColor: "rgba(16,185,129,.35)" }) },
-              `⚙️ 正在为「${a.fromName}」执行任务：${a.task}`
-            )
-          ),
-          !(snap.recentTasks || []).length
-            ? h("div", { style: S.sub }, "暂无远程任务记录。通过对话说「用电脑/手机…」或上方测试遥控后会在此展示完整反馈。")
-            : (snap.recentTasks || []).slice(0, 10).map((t, idx) => {
-                const open = expandedTask === idx;
-                const bodyText = t.ok ? (t.output || "（对端已完成执行，无文本输出）") : (`❌ ${t.error || "执行失败"}`);
-                const timeStr = t.at ? new Date(t.at).toLocaleTimeString() : "";
-                return h("div", {
-                  key: (t.reqId || t.at || "") + "_" + idx,
-                  style: Object.assign({}, S.peerItem, { flexDirection: "column", alignItems: "stretch", gap: 6 }),
-                },
-                  h("div", {
-                    style: Object.assign({}, S.titleRow, { cursor: "pointer" }),
-                    onClick: () => setExpandedTask(open ? -1 : idx),
-                  },
-                    h("div", { style: Object.assign({}, S.row, { flex: 1, minWidth: 0 }) },
-                      h("span", { style: S.badge(t.ok ? "rgba(16,185,129,.16)" : "rgba(239,68,68,.16)", t.ok ? "#10B981" : "#EF4444") },
-                        t.dir === "out" ? `遥控 → ${t.peerName}` : `被控 ← ${t.peerName}`),
-                      h("span", { style: { fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, t.task || "远程任务")
-                    ),
-                    h("span", { style: { fontSize: 11, opacity: 0.65, whiteSpace: "nowrap" } },
-                      `${((t.ms || 0) / 1000).toFixed(1)}s · ${timeStr} ${open ? "▲" : "▼"}`)
-                  ),
-                  open
-                    ? h("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
-                        h("pre", {
-                          style: {
-                            margin: 0,
-                            padding: "8px 10px",
-                            borderRadius: 8,
-                            background: "rgba(128,128,128,.12)",
-                            fontSize: 12,
-                            lineHeight: 1.5,
-                            whiteSpace: "pre-wrap",
-                            wordBreak: "break-word",
-                            maxHeight: 240,
-                            overflow: "auto",
-                            fontFamily: "inherit",
-                          },
-                        }, bodyText),
-                        h("div", { style: S.row },
-                          h("button", {
-                            style: S.btn,
-                            onClick: async () => {
-                              try {
-                                await navigator.clipboard.writeText(bodyText);
-                                setMsg("✅ 已复制该条任务反馈");
-                              } catch {
-                                setMsg("复制失败，请手动选中文本");
-                              }
-                            },
-                          }, "📋 复制反馈")
-                        )
-                      )
-                    : null
-                );
-              })
-        ),
-
-        // 5. 高级：中继服务器配置
-        h("div", { style: S.card },
-          h("div", {
-            style: Object.assign({}, S.titleRow, { cursor: "pointer" }),
-            onClick: () => setShowAdv(!showAdv),
-          },
-            h("span", { style: S.title }, "5. 中继通道设置（高级）"),
-            h("span", { style: S.sub }, showAdv ? "收起 ▲" : "展开 ▼")
-          ),
-          showAdv
-            ? h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
-                h("div", { style: S.sub },
-                  "默认使用免费公共 MQTT-WSS 中继（所有指令与结果均在本地经 AES-256-GCM 加密，中继无法解密）。也可部署随包附赠的 Node / Cloudflare Worker 自建中继并在此填写 wss:// 地址。"),
-                h("div", { style: S.row },
-                  h("input", {
-                    style: S.input,
-                    value: relayInput,
-                    placeholder: relay.defaultUrl || "wss://broker.emqx.io:8084/mqtt",
-                    onChange: (e) => { relayDirty.current = true; setRelayInput(e.target.value); },
-                  }),
-                  h("button", {
-                    style: S.btn,
-                    disabled: busy,
-                    onClick: async () => {
-                      setMsg("正在测速中继…");
-                      const r = await api("test-relay", { relayUrl: relayInput.trim() || relay.defaultUrl });
-                      setMsg(r && r.ok ? `🟢 中继连通正常（${r.mode}，${r.ms} ms）` : `🔴 中继不可达：${r?.error || "失败"}`);
-                    },
-                  }, "测试中继"),
-                  h("button", {
-                    style: S.btnPrimary,
-                    disabled: busy,
-                    onClick: () => {
-                      relayDirty.current = false;
-                      saveConfig({ relayUrl: relayInput.trim() || relay.defaultUrl }, "✅ 已切换中继并重连（请确保另一台设备重新扫码或同步中继地址）");
-                    },
-                  }, "保存"),
-                  h("button", {
-                    style: S.btn,
-                    disabled: busy,
-                    onClick: () => {
-                      relayDirty.current = false;
-                      setRelayInput(relay.defaultUrl || "");
-                      saveConfig({ relayUrl: relay.defaultUrl || "" }, "已恢复默认加密公共中继");
-                    },
-                  }, "恢复默认")
-                )
-              )
-            : null
-        )
-      );
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // 极简线条图标集（1.5px stroke SVG，零 Emoji 堆砌）
+    // 极简线条图标集（1.6px stroke SVG，全界面统一零 Emoji）
     // ═══════════════════════════════════════════════════════════════════════
     function svgIcon(paths, size = 14) {
       return h("svg", {
@@ -1077,7 +512,638 @@ window.__ModuleLoader__.load({
       chevUp: (sz) => svgIcon(["M18 15l-6-6-6 6"], sz),
       sliders: (sz) => svgIcon(["M4 6h16", "M4 12h16", "M4 18h16", { t: "circle", p: { cx: 9, cy: 6, r: 2 } }, { t: "circle", p: { cx: 15, cy: 12, r: 2 } }, { t: "circle", p: { cx: 10, cy: 18, r: 2 } }], sz),
       transfer: (sz) => svgIcon(["M7 10l5-5 5 5", "M12 5v9", "M17 14l-5 5-5-5", "M12 19v-9"], sz),
+      phone: (sz) => svgIcon([{ t: "rect", p: { x: 6, y: 2.5, width: 12, height: 19, rx: 2.2 } }, "M10.5 18h3"], sz),
+      laptop: (sz) => svgIcon([{ t: "rect", p: { x: 3.5, y: 4.5, width: 17, height: 11.5, rx: 1.8 } }, "M2 19h20"], sz),
+      scan: (sz) => svgIcon(["M4 8V5a1 1 0 0 1 1-1h3", "M16 4h3a1 1 0 0 1 1 1v3", "M20 16v3a1 1 0 0 1-1 1h-3", "M8 20H5a1 1 0 0 1-1-1v-3", "M7 12h10"], sz),
+      copy: (sz) => svgIcon([{ t: "rect", p: { x: 9, y: 9, width: 11, height: 11, rx: 2 } }, "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"], sz),
+      check: (sz) => svgIcon(["M5 13l4 4L19 7"], sz),
+      send: (sz) => svgIcon(["M22 2L11 13", "M22 2l-7 20-4-9-9-4z"], sz),
+      shield: (sz) => svgIcon(["M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"], sz),
+      server: (sz) => svgIcon([{ t: "rect", p: { x: 3, y: 4, width: 18, height: 6, rx: 1.5 } }, { t: "rect", p: { x: 3, y: 14, width: 18, height: 6, rx: 1.5 } }, "M7 7h.01", "M7 17h.01"], sz),
+      star: (sz) => svgIcon(["M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"], sz),
+      activity: (sz) => svgIcon(["M3 12h4l2.5-6 4 12 2.5-6H21"], sz),
     };
+
+    const LAST_PEER_KEY = "dsh-anywhere.lastPeer";
+    function readSavedPeer() {
+      try { return localStorage.getItem(LAST_PEER_KEY) || ""; } catch { return ""; }
+    }
+    function writeSavedPeer(pid) {
+      try { if (pid) localStorage.setItem(LAST_PEER_KEY, pid); } catch {}
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 设置页主体：设置 → Anywhere（唯一收口入口，极简线条风格）
+    // ═══════════════════════════════════════════════════════════════════════
+    const SETTINGS_CSS = `
+.daw-s{display:flex;flex-direction:column;gap:12px;padding-bottom:20px;font-size:13px;max-width:760px}
+.daw-s-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:4px}
+.daw-s-brand{display:flex;align-items:center;gap:8px;min-width:0}
+.daw-s-card{border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.22));border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:rgba(128,128,128,.02)}
+.daw-s-ctitle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.daw-s-h{font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.daw-s-sub{font-size:12px;opacity:.65;line-height:1.5}
+.daw-s-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.daw-s-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500;border:1px solid rgba(128,128,128,.22)}
+.daw-s-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:10px;background:rgba(128,128,128,.09)}
+.daw-s-segbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:7px;border:1px solid transparent;background:transparent;color:inherit;font-size:12.5px;font-weight:500;cursor:pointer;opacity:.7;transition:all .12s}
+.daw-s-segbtn.on{background:rgba(37,99,235,.15);border-color:rgba(37,99,235,.42);opacity:1;font-weight:600}
+.daw-s-input{flex:1;min-width:130px;padding:7px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.28));background:rgba(128,128,128,.04);color:inherit;font-size:12.5px;outline:none}
+.daw-s-input:focus{border-color:#2563EB}
+.daw-s-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3,rgba(128,128,128,.28));background:transparent;color:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .12s}
+.daw-s-btn:hover{background:rgba(128,128,128,.1)}
+.daw-s-btn.pri{background:#2563EB;border-color:#2563EB;color:#fff}
+.daw-s-btn.pri:hover{background:#1D4ED8}
+.daw-s-btn.dng{color:#EF4444;border-color:rgba(239,68,68,.38)}
+.daw-s-btn:disabled{opacity:.42;cursor:not-allowed}
+.daw-s-pair{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.daw-s-pair-info{flex:1;min-width:210px;display:flex;flex-direction:column;gap:9px}
+.daw-s-check{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;user-select:none;padding:2px 0}
+.daw-s-peer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:10px;border:1px solid rgba(128,128,128,.2);flex-wrap:wrap;background:rgba(128,128,128,.02)}
+.daw-s-toast{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:9px;font-size:12px;background:rgba(37,99,235,.1);border:1px solid rgba(37,99,235,.28);line-height:1.5;word-break:break-word;white-space:pre-wrap}
+.daw-s-toast.err{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.32)}
+.daw-s-pre{margin:0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-family:inherit}
+.daw-s-origin{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:2px 4px;font-size:11px;opacity:.5}
+@media (max-width: 560px){
+  .daw-s-pair{flex-direction:column;align-items:center}
+  .daw-s-pair-info{width:100%;min-width:0}
+}
+`;
+
+    function AnywhereSettings() {
+      const [snap, setSnap] = react.useState(null);
+      const [err, setErr] = react.useState("");
+      const [notice, setNotice] = react.useState(null); // { text, isErr }
+      const [nameInput, setNameInput] = react.useState("");
+      const [bindInput, setBindInput] = react.useState("");
+      const [relayInput, setRelayInput] = react.useState("");
+      const [showHistory, setShowHistory] = react.useState(false);
+      const [showAdv, setShowAdv] = react.useState(false);
+      const [confirmReset, setConfirmReset] = react.useState(false);
+      const [confirmUnbind, setConfirmUnbind] = react.useState("");
+      const [copiedKey, setCopiedKey] = react.useState(false);
+      const [pingMap, setPingMap] = react.useState({});
+      const [testTask, setTestTask] = react.useState("");
+      const [testTarget, setTestTarget] = react.useState("");
+      const [expandedTask, setExpandedTask] = react.useState(0);
+      const [busy, setBusy] = react.useState(false);
+      const nameDirty = react.useRef(false);
+      const relayDirty = react.useRef(false);
+
+      const showTip = react.useCallback((text, isErr = false) => {
+        setNotice(text ? { text: String(text), isErr: !!isErr } : null);
+      }, []);
+
+      const load = react.useCallback(async (silent) => {
+        try {
+          const r = await api("state");
+          if (r && r.ok) {
+            setSnap(r);
+            setErr("");
+            if (!nameDirty.current) setNameInput(r.self?.name || "");
+            if (!relayDirty.current) setRelayInput(r.relay?.relayUrl || "");
+          } else if (!silent) {
+            setErr(r?.error || "读取 Anywhere 状态失败");
+          }
+        } catch (e) {
+          if (!silent) setErr(String(e && e.message ? e.message : e));
+        }
+      }, []);
+
+      react.useEffect(() => {
+        load(false);
+        const tick = () => {
+          if (typeof document !== "undefined" && document.hidden) return;
+          load(true);
+        };
+        const t = setInterval(tick, 4500);
+        const onVis = () => { if (!document.hidden) load(true); };
+        try { document.addEventListener("visibilitychange", onVis); } catch {}
+        return () => {
+          clearInterval(t);
+          try { document.removeEventListener("visibilitychange", onVis); } catch {}
+        };
+      }, [load]);
+
+      const doBind = react.useCallback(async (rawCode) => {
+        const text = String(rawCode || "").trim();
+        if (!text) { showTip("请先扫码或粘贴绑定口令", true); return; }
+        setBusy(true);
+        showTip("正在解析并建立加密频道…");
+        try {
+          const r = await api("bind", { uri: text });
+          if (r && r.ok) {
+            setSnap(r);
+            setBindInput("");
+            relayDirty.current = false;
+            setRelayInput(r.relay?.relayUrl || "");
+            showTip(`绑定成功${r.boundPeerHint ? `，已加入「${r.boundPeerHint}」的加密频道` : ""}，正在等待对端握手…`);
+            setTimeout(() => load(true), 1200);
+          } else {
+            showTip("绑定失败：" + (r?.error || "未知错误"), true);
+          }
+        } finally {
+          setBusy(false);
+        }
+      }, [load, showTip]);
+
+      // 接收移动端原生扫码结果回调 window.__dshQrResult(text)
+      react.useEffect(() => {
+        const prev = window.__dshQrResult;
+        window.__dshQrResult = (scanned) => {
+          if (!scanned) {
+            showTip("已取消扫码");
+            return;
+          }
+          setBindInput(String(scanned));
+          doBind(String(scanned));
+        };
+        return () => { window.__dshQrResult = prev; };
+      }, [doBind, showTip]);
+
+      const saveConfig = async (patch, tip) => {
+        setBusy(true);
+        try {
+          const r = await api("config", patch);
+          if (r && r.ok) {
+            setSnap(r);
+            if (tip) showTip(tip);
+          } else {
+            showTip("保存失败：" + (r?.error || "未知错误"), true);
+          }
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const startNativeScan = () => {
+        try {
+          if (hasNativeQrScan()) {
+            showTip("正在打开扫码相机…");
+            window.DshAndroid.scanQrCode();
+          } else {
+            showTip("当前环境不支持原生相机扫码，请使用移动端扫码或粘贴口令", true);
+          }
+        } catch (e) {
+          showTip("拉起扫码失败：" + (e?.message || e), true);
+        }
+      };
+
+      const decodeImageFile = async (ev) => {
+        const file = ev.target?.files?.[0];
+        ev.target.value = "";
+        if (!file) return;
+        if (typeof window.BarcodeDetector !== "function") {
+          showTip("当前浏览器不支持图片识别，请扫码或粘贴绑定口令", true);
+          return;
+        }
+        try {
+          const bmp = await createImageBitmap(file);
+          const det = new window.BarcodeDetector({ formats: ["qr_code"] });
+          const res = await det.detect(bmp);
+          if (res && res[0] && res[0].rawValue) {
+            await doBind(res[0].rawValue);
+          } else {
+            showTip("图片中未识别到二维码", true);
+          }
+        } catch (e) {
+          showTip("识别图片失败：" + (e?.message || e), true);
+        }
+      };
+
+      const copyPairing = async () => {
+        const uri = snap?.pairing?.uri;
+        if (!uri) return;
+        try {
+          await navigator.clipboard.writeText(uri);
+          setCopiedKey(true);
+          setTimeout(() => setCopiedKey(false), 2000);
+          showTip("已复制绑定口令（含端到端密钥，请仅用于自己的设备）");
+        } catch {
+          showTip("绑定口令：" + uri);
+        }
+      };
+
+      const doPing = async (peer) => {
+        setPingMap((m) => Object.assign({}, m, { [peer.deviceId]: "…" }));
+        const r = await api("ping", { deviceId: peer.deviceId });
+        if (r && r.ok) {
+          setPingMap((m) => Object.assign({}, m, { [peer.deviceId]: `${r.ms} ms` }));
+          showTip(`「${peer.name}」在线，端到端加密往返 ${r.ms} ms`);
+          load(true);
+        } else {
+          setPingMap((m) => Object.assign({}, m, { [peer.deviceId]: "超时" }));
+          showTip(`「${peer.name}」无响应：${r?.error || "离线"}`, true);
+        }
+      };
+
+      const doTestAsk = async () => {
+        const q = testTask.trim();
+        if (!q) return;
+        setBusy(true);
+        showTip("正在通过加密中继派发测试指令…");
+        try {
+          const r = await api("ask", { target: testTarget, task: q, timeoutSec: 120 });
+          if (r && r.ok) {
+            showTip(`来自「${r.peer?.name}」（${((r.ms || 0) / 1000).toFixed(1)}s）：\n` + (r.result?.transcript || r.result?.text || "已完成"));
+            setTestTask("");
+            setShowHistory(true);
+            setExpandedTask(0);
+            load(true);
+          } else {
+            showTip("执行失败：" + (r?.error || "未知错误"), true);
+          }
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      if (err && !snap) {
+        return h("div", { className: "daw-s", "data-daw-origin": "Tongyu3/dsh-anywhere" },
+          h("style", null, SETTINGS_CSS),
+          h("div", { className: "daw-s-toast err" }, err),
+          h("div", null, h("button", { className: "daw-s-btn", onClick: () => load(false) }, Ico.refresh(13), "重试连接"))
+        );
+      }
+      if (!snap) {
+        return h("div", { style: { padding: 16, fontSize: 12.5, opacity: 0.65 } }, "正在加载 Anywhere 状态…");
+      }
+
+      const self = snap.self || {};
+      const relay = snap.relay || {};
+      const peers = snap.peers || [];
+      const origin = snap.origin || CLIENT_ORIGIN;
+      const connected = relay.status === "connected";
+      const dotColor = connected ? "#10B981" : (relay.status === "connecting" ? "#F59E0B" : "#EF4444");
+      const statusLabel = connected ? "已在线" : (relay.status === "connecting" ? "连接中" : "未连接");
+      const recentTasks = snap.recentTasks || [];
+      const activeOutbound = snap.activeOutbound || [];
+      const activeInbound = snap.activeInbound || [];
+
+      const saveName = () => {
+        nameDirty.current = false;
+        saveConfig(
+          { name: nameInput.trim() || (self.role === "phone" ? "我的手机" : "我的电脑") },
+          "已更新设备名称"
+        );
+      };
+
+      return h("div", { className: "daw-s", "data-daw-origin": "Tongyu3/dsh-anywhere" },
+        h("style", null, SETTINGS_CSS),
+
+        // 顶栏：状态 + 快捷打开双栏浮层 + 刷新
+        h("div", { className: "daw-s-head" },
+          h("div", { className: "daw-s-brand" },
+            h(AnywhereGuideIcon),
+            h("span", { style: { fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em" } }, "dsh anywhere"),
+            h("span", { className: "daw-s-pill" },
+              h("span", { style: { width: 7, height: 7, borderRadius: "50%", background: dotColor, display: "inline-block" } }),
+              statusLabel
+            )
+          ),
+          h("div", { className: "daw-s-row" },
+            h("button", { className: "daw-s-btn", onClick: () => openDualFileManager("") }, Ico.folder(13), "文件互传"),
+            h("button", { className: "daw-s-btn", onClick: () => openDualSessionManager("") }, Ico.chat(13), "对话互传"),
+            h("button", {
+              className: "daw-s-btn",
+              title: "刷新在线状态",
+              onClick: async () => { await api("refresh", {}); load(false); showTip("已发送在线探测"); },
+            }, Ico.refresh(13), "刷新")
+          )
+        ),
+
+        notice
+          ? h("div", { className: "daw-s-toast" + (notice.isErr ? " err" : "") },
+              h("span", { style: { flex: 1 } }, notice.text),
+              h("button", {
+                className: "daw-s-btn",
+                style: { padding: "2px 4px", border: "none" },
+                onClick: () => setNotice(null),
+              }, Ico.close(12))
+            )
+          : null,
+
+        // 1. 设备身份与权限
+        h("div", { className: "daw-s-card" },
+          h("div", { className: "daw-s-ctitle" },
+            h("span", { className: "daw-s-h" }, self.role === "phone" ? Ico.phone(14) : Ico.laptop(14), "本机身份与权限"),
+            h("span", { className: "daw-s-sub" }, "对端可直接说「用电脑」「用手机」或设备名触发遥控")
+          ),
+          h("div", { className: "daw-s-seg" },
+            h("button", {
+              type: "button",
+              className: "daw-s-segbtn" + (self.role === "phone" ? " on" : ""),
+              onClick: () => saveConfig({ role: "phone" }, "已将本机角色设为手机"),
+            }, Ico.phone(14), "手机"),
+            h("button", {
+              type: "button",
+              className: "daw-s-segbtn" + (self.role !== "phone" ? " on" : ""),
+              onClick: () => saveConfig({ role: "pc" }, "已将本机角色设为电脑"),
+            }, Ico.laptop(14), "电脑")
+          ),
+          h("div", { className: "daw-s-row" },
+            h("input", {
+              className: "daw-s-input",
+              value: nameInput,
+              placeholder: "自定义设备名（如：工作室 PC / 主力手机）",
+              onChange: (e) => { nameDirty.current = true; setNameInput(e.target.value); },
+              onKeyDown: (e) => { if (e.key === "Enter" && !busy) saveName(); },
+            }),
+            h("button", { className: "daw-s-btn pri", disabled: busy, onClick: saveName }, "保存名称")
+          ),
+          h("label", { className: "daw-s-check" },
+            h("input", {
+              type: "checkbox",
+              checked: self.allowRemote !== false,
+              onChange: (e) => saveConfig({ allowRemote: e.target.checked }, e.target.checked ? "已允许被远程遥控" : "已关闭被远程遥控"),
+            }),
+            "允许已绑定设备远程遥控本机 DSH（自动批准工具权限）"
+          ),
+          h("label", { className: "daw-s-check" },
+            h("input", {
+              type: "checkbox",
+              checked: self.allowRemoteFiles !== false,
+              onChange: (e) => saveConfig({ allowRemoteFiles: e.target.checked }, e.target.checked ? "已允许远程浏览与互传文件" : "已关闭远程文件访问"),
+            }),
+            "允许已绑定设备在右侧栏「dsh anywhere」互传文件与对话"
+          )
+        ),
+
+        // 2. 扫码绑定
+        h("div", { className: "daw-s-card" },
+          h("div", { className: "daw-s-ctitle" },
+            h("span", { className: "daw-s-h" }, Ico.scan(14), "设备配对"),
+            h("span", { className: "daw-s-pill" }, Ico.shield(11), "AES-256-GCM 端到端加密")
+          ),
+          h("div", { className: "daw-s-pair" },
+            h(QrSvg, { value: snap.pairing?.uri || "", px: 164 }),
+            h("div", { className: "daw-s-pair-info" },
+              h("div", { className: "daw-s-sub" },
+                hasNativeQrScan()
+                  ? "在电脑端打开「设置 → Anywhere」展示二维码，点击下方扫码即可跨网直连。"
+                  : "使用移动端 DSH 打开「设置 → Anywhere」扫码，或复制绑定口令粘贴到另一台设备（无需同一局域网）。"
+              ),
+              h("div", { className: "daw-s-row" },
+                hasNativeQrScan()
+                  ? h("button", { className: "daw-s-btn pri", disabled: busy, onClick: startNativeScan }, Ico.scan(13), "扫码绑定")
+                  : null,
+                h("button", { className: "daw-s-btn", onClick: copyPairing }, copiedKey ? Ico.check(13) : Ico.copy(13), copiedKey ? "已复制" : "复制口令"),
+                typeof window.BarcodeDetector === "function"
+                  ? h("label", { className: "daw-s-btn", style: { display: "inline-flex" } },
+                      Ico.image(13), "选图识别",
+                      h("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: decodeImageFile })
+                    )
+                  : null,
+                !confirmReset
+                  ? h("button", { className: "daw-s-btn", disabled: busy, onClick: () => setConfirmReset(true) }, Ico.refresh(13), "重置密钥")
+                  : h("div", { className: "daw-s-row" },
+                      h("button", {
+                        className: "daw-s-btn dng",
+                        disabled: busy,
+                        onClick: async () => {
+                          setConfirmReset(false);
+                          const r = await api("reset-room", {});
+                          if (r && r.ok) { setSnap(r); showTip("已生成全新加密房间与二维码，旧绑定已失效"); }
+                        },
+                      }, "确认重置"),
+                      h("button", { className: "daw-s-btn", onClick: () => setConfirmReset(false) }, "取消")
+                    )
+              ),
+              h("div", { className: "daw-s-row" },
+                h("input", {
+                  className: "daw-s-input",
+                  value: bindInput,
+                  placeholder: "粘贴另一台设备的绑定口令 (dsh-aw://v1?...)",
+                  onChange: (e) => setBindInput(e.target.value),
+                  onKeyDown: (e) => { if (e.key === "Enter" && !busy) doBind(bindInput); },
+                }),
+                h("button", { className: "daw-s-btn pri", disabled: busy, onClick: () => doBind(bindInput) }, "绑定")
+              )
+            )
+          )
+        ),
+
+        // 3. 已绑定设备与快速遥控测试
+        h("div", { className: "daw-s-card" },
+          h("div", { className: "daw-s-ctitle" },
+            h("span", { className: "daw-s-h" }, Ico.activity(14), `已绑定设备 (${peers.length})`),
+            h("span", { className: "daw-s-sub" }, "双端在线即自动重连")
+          ),
+          peers.length === 0
+            ? h("div", { className: "daw-s-sub" }, "暂无已绑定设备。扫码配对后可在此管理连接，或在右侧边栏「dsh anywhere」互传文件与对话。")
+            : peers.map((p) => {
+                const rtt = pingMap[p.deviceId];
+                const askingDel = confirmUnbind === p.deviceId;
+                return h("div", { key: p.deviceId, className: "daw-s-peer" },
+                  h("div", { style: { display: "flex", flexDirection: "column", gap: 3, minWidth: 0 } },
+                    h("div", { className: "daw-s-row" },
+                      h("span", { style: { width: 7, height: 7, borderRadius: "50%", background: p.online ? "#10B981" : "#6B7280", display: "inline-block" } }),
+                      p.role === "phone" ? Ico.phone(13) : Ico.laptop(13),
+                      h("span", { style: { fontWeight: 600 } }, p.name),
+                      p.isDefault ? h("span", { className: "daw-s-pill", style: { borderColor: "rgba(37,99,235,.4)", color: "#3B82F6" } }, "默认") : null,
+                      rtt ? h("span", { className: "daw-s-pill" }, rtt) : null
+                    ),
+                    h("div", { className: "daw-s-sub", style: { fontSize: 11 } },
+                      `${p.role === "phone" ? "手机" : "电脑"} · ${p.platform || "unknown"} · 可说「用${p.role === "phone" ? "手机" : "电脑"}」或「用${p.name}」`)
+                  ),
+                  h("div", { className: "daw-s-row" },
+                    h("button", { className: "daw-s-btn", title: "双栏文件互传", onClick: () => openDualFileManager(p.deviceId) }, Ico.folder(12), "文件"),
+                    h("button", { className: "daw-s-btn", title: "双栏对话互传", onClick: () => openDualSessionManager(p.deviceId) }, Ico.chat(12), "对话"),
+                    h("button", {
+                      className: "daw-s-btn",
+                      onClick: () => saveConfig(
+                        { defaultTarget: p.isDefault ? "" : p.deviceId },
+                        p.isDefault ? "已取消默认遥控目标" : `已将「${p.name}」设为默认遥控目标`
+                      ),
+                    }, Ico.star(12), p.isDefault ? "取消默认" : "默认"),
+                    h("button", { className: "daw-s-btn", onClick: () => doPing(p) }, "Ping"),
+                    !askingDel
+                      ? h("button", { className: "daw-s-btn", title: "移除设备", onClick: () => setConfirmUnbind(p.deviceId) }, Ico.trash(12))
+                      : h("button", {
+                          className: "daw-s-btn dng",
+                          onClick: async () => {
+                            setConfirmUnbind("");
+                            const r = await api("unbind", { deviceId: p.deviceId });
+                            if (r && r.ok) { setSnap(r); showTip(`已移除「${p.name}」`); }
+                          },
+                        }, "确认移除")
+                  )
+                );
+              }),
+          peers.length > 0
+            ? h("div", { className: "daw-s-row", style: { marginTop: 2 } },
+                h("select", {
+                  className: "daw-s-input",
+                  style: { flex: "0 0 auto", maxWidth: 140, minWidth: 100 },
+                  value: testTarget,
+                  onChange: (e) => setTestTarget(e.target.value),
+                },
+                  h("option", { value: "" }, "默认目标"),
+                  peers.map((p) => h("option", { key: p.deviceId, value: p.deviceId }, p.name))
+                ),
+                h("input", {
+                  className: "daw-s-input",
+                  value: testTask,
+                  placeholder: "发送测试指令（如：查看当前目录和系统时间）",
+                  onChange: (e) => setTestTask(e.target.value),
+                  onKeyDown: (e) => { if (e.key === "Enter" && !busy) doTestAsk(); },
+                }),
+                h("button", { className: "daw-s-btn pri", disabled: busy || !testTask.trim(), onClick: doTestAsk }, Ico.send(12), "测试")
+              )
+            : null
+        ),
+
+        // 4. 最近执行记录（有进行中任务自动可见，历史默认折叠保持页面精简）
+        h("div", { className: "daw-s-card" },
+          h("div", {
+            className: "daw-s-ctitle",
+            style: { cursor: "pointer" },
+            onClick: () => setShowHistory(!showHistory),
+          },
+            h("span", { className: "daw-s-h" }, Ico.transfer(14), `执行记录 (${recentTasks.length})`),
+            h("span", { className: "daw-s-row", style: { fontSize: 12, opacity: 0.65 } },
+              showHistory ? "收起" : "展开",
+              showHistory ? Ico.chevUp(13) : Ico.chevDown(13)
+            )
+          ),
+          activeOutbound.map((a, idx) =>
+            h("div", { key: "out_" + idx, className: "daw-s-toast" },
+              `等待「${a.targetName}」执行：${a.task}`
+              + (a.lastProgress?.toolCount ? `（工具 ${a.lastProgress.toolCount} 次）` : "")
+              + (a.lastProgress?.textPreview ? `\n${a.lastProgress.textPreview}` : "")
+            )
+          ),
+          activeInbound.map((a, idx) =>
+            h("div", { key: "in_" + idx, className: "daw-s-toast" }, `正在为「${a.fromName}」执行：${a.task}`)
+          ),
+          showHistory
+            ? (recentTasks.length === 0
+                ? h("div", { className: "daw-s-sub" }, "暂无远程执行记录。")
+                : h("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+                    h("div", { className: "daw-s-ctitle" },
+                      h("span", { className: "daw-s-sub" }, "仅展示最近 10 条双向遥控反馈"),
+                      h("button", {
+                        className: "daw-s-btn",
+                        onClick: async () => {
+                          const r = await api("clear-history", {});
+                          if (r && r.ok) { setSnap(r); showTip("已清空历史记录"); }
+                        },
+                      }, Ico.trash(12), "清空")
+                    ),
+                    recentTasks.slice(0, 10).map((t, idx) => {
+                      const open = expandedTask === idx;
+                      const bodyText = t.ok ? (t.output || "（对端已完成执行，无文本输出）") : (t.error || "执行失败");
+                      const timeStr = t.at ? new Date(t.at).toLocaleTimeString() : "";
+                      return h("div", {
+                        key: (t.reqId || t.at || "") + "_" + idx,
+                        className: "daw-s-peer",
+                        style: { flexDirection: "column", alignItems: "stretch", gap: 6 },
+                      },
+                        h("div", {
+                          className: "daw-s-ctitle",
+                          style: { cursor: "pointer" },
+                          onClick: () => setExpandedTask(open ? -1 : idx),
+                        },
+                          h("div", { className: "daw-s-row", style: { flex: 1, minWidth: 0 } },
+                            h("span", {
+                              className: "daw-s-pill",
+                              style: { color: t.ok ? "#10B981" : "#EF4444", borderColor: t.ok ? "rgba(16,185,129,.35)" : "rgba(239,68,68,.35)" },
+                            }, t.dir === "out" ? `→ ${t.peerName}` : `← ${t.peerName}`),
+                            h("span", { style: { fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, t.task || "远程任务")
+                          ),
+                          h("span", { style: { fontSize: 11, opacity: 0.6, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4 } },
+                            `${((t.ms || 0) / 1000).toFixed(1)}s · ${timeStr}`,
+                            open ? Ico.chevUp(12) : Ico.chevDown(12)
+                          )
+                        ),
+                        open
+                          ? h("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+                              h("pre", { className: "daw-s-pre" }, bodyText),
+                              h("div", { className: "daw-s-row" },
+                                h("button", {
+                                  className: "daw-s-btn",
+                                  onClick: async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(bodyText);
+                                      showTip("已复制该条执行反馈");
+                                    } catch {
+                                      showTip("复制失败，请手动选中", true);
+                                    }
+                                  },
+                                }, Ico.copy(12), "复制反馈")
+                              )
+                            )
+                          : null
+                      );
+                    })
+                  )
+              )
+            : null
+        ),
+
+        // 5. 高级：中继通道设置（默认折叠）
+        h("div", { className: "daw-s-card" },
+          h("div", {
+            className: "daw-s-ctitle",
+            style: { cursor: "pointer" },
+            onClick: () => setShowAdv(!showAdv),
+          },
+            h("span", { className: "daw-s-h" }, Ico.server(14), "中继通道（高级）"),
+            h("span", { className: "daw-s-row", style: { fontSize: 12, opacity: 0.65 } },
+              relay.mode || "mqtt-wss",
+              showAdv ? Ico.chevUp(13) : Ico.chevDown(13)
+            )
+          ),
+          showAdv
+            ? h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+                h("div", { className: "daw-s-sub" },
+                  "默认通过公共 MQTT-WSS 中继透传 AES-256-GCM 密文；也可部署自建 Node / Cloudflare Worker 中继并填写 wss:// 地址。"),
+                h("div", { className: "daw-s-row" },
+                  h("input", {
+                    className: "daw-s-input",
+                    value: relayInput,
+                    placeholder: relay.defaultUrl || "wss://broker.emqx.io:8084/mqtt",
+                    onChange: (e) => { relayDirty.current = true; setRelayInput(e.target.value); },
+                  }),
+                  h("button", {
+                    className: "daw-s-btn",
+                    disabled: busy,
+                    onClick: async () => {
+                      showTip("正在测速中继…");
+                      const r = await api("test-relay", { relayUrl: relayInput.trim() || relay.defaultUrl });
+                      showTip(r && r.ok ? `中继连通正常（${r.mode}，${r.ms} ms）` : `中继不可达：${r?.error || "失败"}`, !(r && r.ok));
+                    },
+                  }, "测速"),
+                  h("button", {
+                    className: "daw-s-btn pri",
+                    disabled: busy,
+                    onClick: () => {
+                      relayDirty.current = false;
+                      saveConfig({ relayUrl: relayInput.trim() || relay.defaultUrl }, "已切换中继并重连（请确保另一端同步配对）");
+                    },
+                  }, "保存"),
+                  h("button", {
+                    className: "daw-s-btn",
+                    disabled: busy,
+                    onClick: () => {
+                      relayDirty.current = false;
+                      setRelayInput(relay.defaultUrl || "");
+                      saveConfig({ relayUrl: relay.defaultUrl || "" }, "已恢复默认公共加密中继");
+                    },
+                  }, "恢复默认")
+                )
+              )
+            : null
+        ),
+
+        // 底部原创归属与指纹标识
+        h("div", { className: "daw-s-origin" },
+          h("span", null, `dsh-anywhere v${origin.version || CLIENT_VER} · by ${origin.author || "Tongyu3"}`),
+          h("span", { style: { fontFamily: "ui-monospace,SFMono-Regular,Consolas,monospace" } },
+            `github.com/Tongyu3/dsh-anywhere${origin.fingerprint ? " · #" + String(origin.fingerprint).slice(0, 8) : ""}`)
+        )
+      );
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     // 极简双栏跨设备文件 & 对话互传（右侧栏入口：dsh anywhere）
@@ -1309,6 +1375,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
 
       const switchPeer = react.useCallback(async (pid) => {
         setPeerId(pid);
+        writeSavedPeer(pid);
         setRRoots([]);
         setRItems([]);
         setRCwd("");
@@ -1345,7 +1412,8 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
         }
         const peers = (st && st.peers) || [];
         if (peers.length) {
-          const picked = (preferPeer && peers.find((p) => p.deviceId === preferPeer))
+          const want = preferPeer || readSavedPeer();
+          const picked = (want && peers.find((p) => p.deviceId === want))
             || peers.find((p) => p.isDefault && p.online)
             || peers.find((p) => p.online)
             || peers[0];
@@ -1596,7 +1664,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
               ? h("div", { style: { padding: 14, fontSize: 12, color: "#EF4444", wordBreak: "break-word" } }, err)
               : (!isLeft && !peerId)
                 ? h("div", { style: { padding: 16, fontSize: 12, opacity: 0.6, lineHeight: 1.6 } },
-                    "请先在「设置 → 远程遥控」扫码绑定设备。")
+                    "请先在「设置 → Anywhere」扫码绑定设备。")
                 : loading && filtered.length === 0
                   ? h("div", { style: { padding: 16, fontSize: 12, opacity: 0.55 } }, "加载中…")
                   : filtered.length === 0
@@ -1640,7 +1708,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
       const selLeftItem = lSel.size === 1 ? lItems.find((i) => lSel.has(i.path)) : null;
       const selRightItem = rSel.size === 1 ? rItems.find((i) => rSel.has(i.path)) : null;
 
-      return h("div", { className: isModal ? "daw-modal" : (inSidebar ? "daw-sidebar" : "daw-embed") },
+      return h("div", { className: isModal ? "daw-modal" : (inSidebar ? "daw-sidebar" : "daw-embed"), "data-daw-origin": "Tongyu3/dsh-anywhere" },
         h("style", null, FM_CSS),
         // 极简单行顶栏
         h("div", { className: "daw-top" },
@@ -1830,6 +1898,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
 
       const loadRemote = react.useCallback(async (pid) => {
         setPeerId(pid);
+        writeSavedPeer(pid);
         setRWorkspaces([]);
         setRSel(new Map());
         setRErr("");
@@ -1854,7 +1923,8 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
         loadLocal();
         const peers = (st && st.peers) || [];
         if (peers.length) {
-          const picked = (preferPeer && peers.find((p) => p.deviceId === preferPeer))
+          const want = preferPeer || readSavedPeer();
+          const picked = (want && peers.find((p) => p.deviceId === want))
             || peers.find((p) => p.isDefault && p.online)
             || peers.find((p) => p.online)
             || peers[0];
@@ -2054,7 +2124,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
             err
               ? h("div", { style: { padding: 14, fontSize: 12, color: "#EF4444", wordBreak: "break-word" } }, err)
               : (!isLeft && !peerId)
-                ? h("div", { style: { padding: 16, fontSize: 12, opacity: 0.6, lineHeight: 1.6 } }, "请先在「设置 → 远程遥控」扫码绑定设备。")
+                ? h("div", { style: { padding: 16, fontSize: 12, opacity: 0.6, lineHeight: 1.6 } }, "请先在「设置 → Anywhere」扫码绑定设备。")
                 : loading && visibleGroups.length === 0
                   ? h("div", { style: { padding: 16, fontSize: 12, opacity: 0.55 } }, "加载中…")
                   : visibleGroups.length === 0
@@ -2103,7 +2173,7 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
 
       const activeCount = transfers.filter((t) => t.status === "running").length;
 
-      return h("div", { className: isModal ? "daw-modal" : (inSidebar ? "daw-sidebar" : "daw-embed") },
+      return h("div", { className: isModal ? "daw-modal" : (inSidebar ? "daw-sidebar" : "daw-embed"), "data-daw-origin": "Tongyu3/dsh-anywhere" },
         h("style", null, FM_CSS),
         h("div", { className: "daw-top" },
           h("div", { className: "daw-seg" },
@@ -2249,14 +2319,6 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
       return "dsh anywhere";
     }
 
-    function AnywhereFiles() {
-      return h(DualPaneFileManager, { initialPeerId: "", isModal: false });
-    }
-
-    function AnywhereSessions() {
-      return h(DualPaneSessionManager, { initialPeerId: "", isModal: false });
-    }
-
     function AnywhereGuideIcon() {
       return h("svg", {
         width: 18, height: 18, viewBox: "0 0 24 24", fill: "none",
@@ -2314,20 +2376,8 @@ html[data-daw-modal="1"] #dsh-rail-btn,html[data-daw-modal="1"] #dsh-page-back-b
             name: "settings.section",
             id: PKG,
             order: 65,
-            label: () => "远程遥控",
+            label: () => "Anywhere",
           }, AnywhereSettings)), "anywhere: 设置分区");
-          ctx.effect(() => slots.inject("settings.section", () => slots.register({
-            name: "settings.section",
-            id: PKG + "-files",
-            order: 66,
-            label: () => "跨设备文件",
-          }, AnywhereFiles)), "anywhere: 跨设备文件设置分区");
-          ctx.effect(() => slots.inject("settings.section", () => slots.register({
-            name: "settings.section",
-            id: PKG + "-sessions",
-            order: 67,
-            label: () => "对话互传",
-          }, AnywhereSessions)), "anywhere: 对话互传设置分区");
 
           ctx.effect(() => slots.inject("shell.overlay", () => slots.register({
             name: "shell.overlay",

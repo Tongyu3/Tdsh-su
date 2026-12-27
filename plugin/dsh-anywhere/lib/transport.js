@@ -1,4 +1,5 @@
 // lib/transport.js —— 零依赖跨公网 E2EE 中继传输层
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 //
 // 同时支持两种协议（根据 relayUrl 自动识别）：
 //   1. MQTT-over-WebSocket（默认，URL 含 /mqtt 或端口 8083/8084/8884，如 wss://broker.emqx.io:8084/mqtt）
@@ -100,6 +101,7 @@ export class RelayTransport {
     this.status = 'disconnected' // disconnected | connecting | connected
     this.lastError = ''
     this.connectedAt = 0
+    this.lastRxAt = 0
     this.closed = false
     this.reconnectTimer = null
     this.pingTimer = null
@@ -311,6 +313,7 @@ export class RelayTransport {
 
     ws.onopen = () => {
       if (this.ws !== ws) return
+      this.lastRxAt = Date.now()
       if (mqtt) {
         const cid = `dsh_${this.deviceId.slice(-8)}_${crypto.randomBytes(3).toString('hex')}`
         try { ws.send(mqttConnect(cid)) } catch {}
@@ -324,6 +327,7 @@ export class RelayTransport {
 
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return
+      this.lastRxAt = Date.now()
       try {
         if (mqtt) {
           const chunk = Buffer.from(ev.data)
@@ -386,8 +390,16 @@ export class RelayTransport {
 
   _startHeartbeat(mqtt) {
     if (this.pingTimer) clearInterval(this.pingTimer)
+    this.lastRxAt = Date.now()
     this.pingTimer = setInterval(() => {
       if (!this.ws || this.ws.readyState !== 1) return
+      // 超过 2.5 个心跳周期未收到任何响应（如移动网络切网导致的半开连接），主动断线重连
+      if (this.lastRxAt > 0 && (Date.now() - this.lastRxAt) > 65000) {
+        this.log('心跳超时，主动重建中继连接')
+        this.lastError = '心跳超时，正在重连'
+        try { this.ws.close() } catch {}
+        return
+      }
       try {
         if (mqtt) this.ws.send(MQTT_PINGREQ)
         else this.ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }))

@@ -5,7 +5,7 @@
  * 用法：
  *   PORT=8787 node node-relay.mjs
  * 生产环境配合 Caddy / Nginx 反代成 wss://your-domain.com/relay，
- * 然后在手机和电脑的 DSH「设置 → 远程遥控 → 中继通道设置」里填入该 wss:// 地址即可。
+ * 然后在手机和电脑的 DSH「设置 → Anywhere → 中继通道（高级）」里填入该 wss:// 地址即可。
  *
  * 隐私说明：本中继只转发不透明密文字符串（客户端已用 AES-256-GCM 端到端加密），不落盘、不解密。
  */

@@ -23,18 +23,18 @@ dsh plugin add github:Tongyu3/dsh-anywhere
 
 ### 方式二：下载 Release 安装包（`.tgz`）
 
-从本仓库 [Releases](https://github.com/Tongyu3/dsh-anywhere/releases/latest) 下载 `dsh-anywhere-1.2.3.tgz` 后执行：
+从本仓库 [Releases](https://github.com/Tongyu3/dsh-anywhere/releases/latest) 下载 `dsh-anywhere-1.3.0.tgz` 后执行：
 
 ```bash
-dsh plugin add /path/to/dsh-anywhere-1.2.3.tgz
+dsh plugin add /path/to/dsh-anywhere-1.3.0.tgz
 ```
 
 > 也可在 DSH 界面内点击「插件 → 安装第三方插件」填入安装包路径，装完重启 DSH 生效。
 
 ## 快速使用
 
-1. **配置设备身份**：打开「设置 → 远程遥控」，设置当前设备为「电脑」或「手机」，可自定义设备名称（如 `工作室 PC`、`我的手机`）。
-2. **扫码绑定**：在另一台设备打开「设置 → 远程遥控」，点击「扫码绑定」扫描配对二维码，在线指示灯变绿即完成连接。
+1. **配置设备身份**：打开「设置 → Anywhere」，设置当前设备为「电脑」或「手机」，可自定义设备名称（如 `工作室 PC`、`我的手机`）。
+2. **扫码绑定**：在另一台设备打开「设置 → Anywhere」，点击「扫码绑定」扫描配对二维码，在线指示灯变绿即完成连接。
 3. **远程遥控**：在聊天框直接用自然语言指定目标设备，例如「用电脑查看项目状态」「用手机帮我…」。
 4. **文件与对话互传**：在 DSH 右侧边栏「开始」列表点击 **`dsh anywhere`**，顶部可在「文件」与「对话」双栏视图之间一键切换。
 
@@ -45,7 +45,7 @@ dsh plugin add /path/to/dsh-anywhere-1.2.3.tgz
 - 如需完全私有化部署，仓库内置两套零依赖自建中继：
   - `relay-server/node-relay.mjs`（纯 Node.js WebSocket 中继）
   - `relay-server/cloudflare-worker.js`（Cloudflare Workers / Durable Objects 中继）
-  部署后在「设置 → 远程遥控 → 自定义中继」填入 `wss://` 地址即可。
+  部署后在「设置 → Anywhere → 中继通道」填入 `wss://` 地址即可。
 
 ## 目录结构
 
@@ -60,9 +60,15 @@ dsh plugin add /path/to/dsh-anywhere-1.2.3.tgz
 │   ├── executor.js           # 远端指令执行器与自然语言路由
 │   ├── files.js              # 双栏文件浏览、递归流式分片与 SHA-256 校验
 │   ├── sessions.js           # 对话历史筛选、多帧 zstd Frame-0 重写与工作区实时挂载
-│   └── state.js              # 本地配对状态持久化
+│   ├── state.js              # 本地配对状态持久化
+│   └── origin.js             # 原创归属与指纹元数据
 └── relay-server/             # 可选私有自建中继服务端
 ```
+
+## 原创归属与分发声明
+
+- 官方仓库：[https://github.com/Tongyu3/dsh-anywhere](https://github.com/Tongyu3/dsh-anywhere)
+- 插件内置原创归属指纹（`lib/origin.js`、`window.__dshAnywhereOrigin`、`data-daw-origin` 与握手标识），基于 MIT 协议开源，二次分发或集成请保留原作者（`Tongyu3`）与原始仓库出处声明，勿去署名打包转售。
 
 ## License
 

@@ -1,4 +1,5 @@
 // lib/state.js —— 持久化状态到 $DSH_HOME/dsh-anywhere.json（0600，绝不把密钥写进 /sdcard）
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

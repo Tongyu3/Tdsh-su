@@ -1,7 +1,13 @@
 {
   "name": "dsh-anywhere",
-  "version": "1.2.3",
-  "description": "跨公网双向远程遥控插件：端到端加密(AES-256-GCM)中继 + 二维码扫码绑定 + 手机/电脑角色与自定义命名，支持手机 Tdsh 与电脑 DSH 双向自然语言互控。",
+  "version": "1.3.0",
+  "description": "跨公网双向远程遥控与互联插件：端到端加密(AES-256-GCM)中继、扫码绑定、自然语言双向遥控、双栏加密文件互传(SHA-256)与工作区历史对话同步。",
+  "author": "Tongyu3 <https://github.com/Tongyu3>",
+  "homepage": "https://github.com/Tongyu3/dsh-anywhere#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tongyu3/dsh-anywhere.git"
+  },
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -35,6 +41,7 @@
     "lib/executor.js",
     "lib/files.js",
     "lib/sessions.js",
+    "lib/origin.js",
     "cordis.patch.yml",
     "README.md"
   ],

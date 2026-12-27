@@ -9,7 +9,7 @@
 
 传统免 Root 方案通过 `Ubuntu 24.04 rootfs + proot` 运行 DeepSeek Harness（DSH），每次系统调用都要经过 `ptrace` 拦截翻译，冷启动通常需要 13~15 秒，且在高版本 Android（如 Android 16）上更容易出现发热、`SIGBUS` 或 `ENOSYS` 异常。
 
-**`Tdsh—su`** 直接在 APK 内置精简的 **Android 补丁版 arm64 glibc 2.44**（`su-glibc-arm64.tgz`，约 11.3 MB），经 `ld-linux-aarch64.so.1` **原生原速直跑官方 Node 24 与 DSH 0.2.2-rc.5**，彻底去除 Ubuntu rootfs 与 `proot` 拦截层：
+**`Tdsh—su`** 直接在 APK 内置精简的 **Android 补丁版 arm64 glibc 2.44**（`su-glibc-arm64.tgz`，约 11.3 MB），经 `ld-linux-aarch64.so.1` **原生原速直跑官方 Node 24 与 DSH 0.4.0-rc.1**，彻底去除 Ubuntu rootfs 与 `proot` 拦截层：
 
 - **首次解压精简 glibc 运行时**：~0.4 秒
 - **纯 Java 并发安装 DSH 内核**（绕过 npm SIGBUS）：~14 秒
@@ -33,9 +33,10 @@
 
 ---
 
-## 核心特性（`v0.1.1-su-r1`）
+## 核心特性（`v0.1.3-su-r5.6`）
 
-- **零 Ubuntu / 免 proot 极速直跑引擎**：`SuRuntime` + `su-preload.cjs` 裸机兼容层（自动处理 `os.userInfo`、`fs.link` SELinux 兜底、`child_process` glibc ELF / shebang / `process.execPath` 重写、零 proot 纯 JS `pnpm@9.15.9` 与内置插件市场）。
+- **零 Ubuntu / 免 proot 极速直跑引擎 & DSH `0.4.0-rc.1`**：支持极速 / 自研加载器（实验）/ 兼容三模式安全切换，`SuRuntime` + `su-preload.cjs` 全模式裸机兼容与纯 Java 668 包零 SIGBUS 安装。
+- **透明桌宠与极简原子岛**：新增大肥鱼透明桌宠（呼吸/眨眼/摆尾/庆祝动效、自定义图片与气泡状态记忆）与 36dp 极简原子岛（实时计时与动效、支持切回经典胶囊）。
 - **切网自动回收僵尸连接（#1）**：监听 Android 默认网络切换推进网络代次，自动清理失效空闲连接与卡死流，回环地址豁免。
 - **双栈 DNS 兼容与实时系统 DNS（#2）**：实时同步 Android DNS，支持 `auto / ipv4 / native` 模式与宿主 `/net/resolve` 兜底（兼容私有 DNS / VPN / DNS64）。
 - **私有目录免 Root 直读（#5）**：内置 SAF `DocumentsProvider`，在 MT 管理器或系统「文件」侧边栏直接浏览、备份与编辑「Tdsh—su 数据与会话」。
@@ -46,9 +47,9 @@
 
 ## 下载与体验
 
-前往本仓库 [**Releases**](https://github.com/Tongyu3/Tdsh-su/releases/latest) 下载最新的 `Tdsh-su-0.1.1-su-r1.apk` 直接安装即可（arm64-v8a，Android 7.0+，可与正式版 `Tdsh` 共存）。
+前往本仓库 [**Releases**](https://github.com/Tongyu3/Tdsh-su/releases/latest) 下载最新的 `Tdsh-su-0.1.3-su-r5.6.apk` 直接安装即可（arm64-v8a，Android 7.0+，可与正式版 `Tdsh` 共存）。
 
-- 如需与电脑端桌面版 DSH 互联，电脑端可同步安装 Release 附件中的 `dsh-anywhere-1.2.3.tgz` 或执行：
+- 如需与电脑端桌面版 DSH 互联，电脑端可安装最新版 [**`dsh-anywhere`**](https://github.com/Tongyu3/dsh-anywhere/releases/latest) 或执行：
   ```bash
   dsh plugin add github:Tongyu3/dsh-anywhere
   ```

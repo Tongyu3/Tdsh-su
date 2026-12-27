@@ -1,4 +1,5 @@
 // lib/sessions.js —— DSH 历史对话跨设备互传引擎（工作区同名还原 + 实时挂载进侧边栏）
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 //
 // 核心机制：
 //   1. 100% 对齐 DSH 官方工作区目录编码算法 encodeWorkspaceSlug(cwd)

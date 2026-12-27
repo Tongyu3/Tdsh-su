@@ -1,4 +1,5 @@
 // lib/files.js —— 跨设备文件浏览与流式端到端加密传输引擎（类 MT 管理器双栏后端）
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 //
 // 同时提供：
 //   1. 兼容 1.0.4 的本地/远端文件读写预览接口（getLocalDownloadDir / handleFsRequest / readLocalFile / writeLocalFile）

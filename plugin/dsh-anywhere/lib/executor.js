@@ -1,4 +1,5 @@
 // lib/executor.js —— 进程内挂载 @deepseek-ai/dsh-acp 执行远端发来的指令
+// Author: Tongyu3 | Repo: https://github.com/Tongyu3/dsh-anywhere
 //
 // 复用了 dsh-link 已验证的进程内 ACP 挂载 + adoptSession 机制，但把 TCP Socket 换成了
 // 纯内存 Web Streams 管道（零端口占用、零子进程 spawn，Windows / macOS / Linux / Android Tdsh—su 通用）。

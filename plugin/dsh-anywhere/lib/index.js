@@ -4,7 +4,7 @@
 //   1. 跨公网 AES-256-GCM 端到端加密双向通道（默认公共 MQTT-WSS 开箱即用，支持自建 WebSocket 中继）
 //   2. 双向设备发现、心跳在线状态与扫码/口令绑定
 //   3. 进程内 ACP 执行器（手机 ↔ 电脑双向互控，目标设备界面实时可见）
-//   4. HTTP API（/api/anywhere）供前端「设置 → 远程遥控」读写配置、生成二维码、测试连通与发测试指令
+//   4. HTTP API（/anywhere/api 与 /api/dsh-anywhere）供前端「设置 → Anywhere」及右侧栏「dsh anywhere」调用
 //   5. 4 个 AI 工具（anywhere_devices / anywhere_ask / anywhere_status / anywhere_pair）
 //      + systemPrompt 自动路由提示（说「用电脑…」「用手机…」「用<设备名>…」即可自然语言触发遥控）
 import crypto from 'node:crypto'
@@ -37,6 +37,7 @@ import {
   AnywhereSessionManager,
   listLocalSessions,
 } from './sessions.js'
+import { ORIGIN_INFO } from './origin.js'
 
 export const name = 'anywhere'
 export const inject = ['tools']
@@ -92,6 +93,7 @@ export function apply(ctx) {
       allowRemote: state.allowRemote !== false,
       allowRemoteFiles: state.allowRemoteFiles !== false,
       host: (() => { try { return os.hostname() } catch { return '' } })(),
+      originTag: ORIGIN_INFO.tag,
     }
   }
 
@@ -131,7 +133,7 @@ export function apply(ctx) {
   /** 根据自然语言目标（"电脑"/"手机"/自定义名称/ID/留空默认）解析目标设备。 */
   function resolveTarget(rawQuery) {
     const list = peerList()
-    if (!list.length) return { peer: null, reason: '尚未绑定任何对端设备。请先在「设置 → 远程遥控」扫码或粘贴绑定口令。' }
+    if (!list.length) return { peer: null, reason: '尚未绑定任何对端设备。请先在「设置 → Anywhere」扫码或粘贴绑定口令。' }
 
     const q = String(rawQuery || '').trim()
     const ql = q.toLowerCase()
@@ -598,7 +600,7 @@ export function apply(ctx) {
   }
 
   /** 向指定已绑定设备发送远程文件操作请求（经过 AES-256-GCM 端到端加密）。 */
-  async function dispatchRemoteFs({ target, op, path: remotePath, dir, name: fileName, download, encoding, content, maxBytes, timeoutMs = 45_000 }) {
+  async function dispatchRemoteFs({ target, op, path: remotePath, parentDir, dir, name: fileName, newName, paths, download, encoding, content, maxBytes, timeoutMs = 45_000 }) {
     if (!state.enabled) throw new Error('远程遥控插件在设置中处于关闭状态')
     const ready = await transport.waitConnected(8000)
     if (!ready) {
@@ -622,8 +624,11 @@ export function apply(ctx) {
         fsId,
         op,
         path: remotePath,
+        parentDir,
         dir,
         name: fileName,
+        newName,
+        paths,
         download: Boolean(download),
         encoding,
         content,
@@ -649,6 +654,7 @@ export function apply(ctx) {
   function buildUiSnapshot() {
     return {
       ok: true,
+      origin: ORIGIN_INFO,
       self: {
         deviceId: state.deviceId,
         name: state.name,
@@ -772,6 +778,12 @@ export function apply(ctx) {
         } else if (state.enabled && transport.status === 'disconnected') {
           transport.start()
         }
+        return { status: 200, data: buildUiSnapshot() }
+      }
+
+      if (action === 'clear-history') {
+        state.recentTasks = []
+        saveState(state)
         return { status: 200, data: buildUiSnapshot() }
       }
 
@@ -1113,7 +1125,7 @@ export function apply(ctx) {
       `- 本机身份：**${state.name}**（类型：${roleLabel(state.role)}，中继状态：${transport.status === 'connected' ? '在线' : transport.status}）`,
     ]
     if (!list.length) {
-      lines.push('- 当前尚未绑定其他设备；如用户想遥控电脑或另一台手机，请引导对方在「设置 → 远程遥控」用手机扫码绑定。')
+      lines.push('- 当前尚未绑定其他设备；如用户想遥控电脑或另一台手机，请引导对方在「设置 → Anywhere」用手机扫码绑定。')
       return lines.join('\n')
     }
     lines.push('- 已绑定的可遥控设备：')
@@ -1123,7 +1135,7 @@ export function apply(ctx) {
     lines.push('')
     lines.push('### 遥控触发规则（重要）')
     lines.push('- 当用户说「用电脑…」「让电脑…」「在电脑上…」「用手机…」「让手机…」「让<设备名>…」或要求在另一台设备上操作/查询时，**直接调用 `anywhere_ask(target=..., task=...)`** 把任务交给目标设备的 DSH 智能体执行，并在收到返回结果后**把对端的完整执行反馈清晰转述给用户**，不要回答“我无法控制你的电脑/手机”。')
-    lines.push('- 当用户要查看、读取另一台设备上的文件，或在手机与电脑之间互传文件时，可直接调用 `anywhere_files`（支持 `roots`/`list`/`read`/`pull`/`push`）；也可提示用户在「设置 → 远程文件」里可视化浏览和互传。')
+    lines.push('- 当用户要查看、读取另一台设备上的文件，或在手机与电脑之间互传文件时，可直接调用 `anywhere_files`（支持 `roots`/`list`/`read`/`pull`/`push`）；也可提示用户在右侧边栏「dsh anywhere」里可视化浏览和互传文件与对话。')
     lines.push('- `target` 可直接填 `"电脑"`、`"手机"`、或具体自定义设备名；用户说「默认用电脑」时可调用 `anywhere_devices(setDefault="电脑")` 持久化默认目标。')
     return lines.join('\n')
   }
@@ -1192,7 +1204,7 @@ export function apply(ctx) {
             ? '已绑定设备：\n' + list.map((p) =>
               `- ${p.name} [${roleLabel(p.role)}] · ${p.online ? '🟢 在线' : '⚪ 离线'}${p.isDefault ? ' ★默认' : ''} (id=${p.deviceId}, platform=${p.platform || '?'})`
             ).join('\n')
-            : '已绑定设备：（暂无，请在「设置 → 远程遥控」扫码绑定）',
+            : '已绑定设备：（暂无，请在「设置 → Anywhere」扫码绑定）',
         ]
         return { content: out.join('\n') }
       },
@@ -1401,7 +1413,7 @@ export function apply(ctx) {
             role: state.role,
           })
           return {
-            content: `本机（${state.name} / ${roleLabel(state.role)}）绑定口令：\n${uri}\n（请在另一台设备的「设置 → 远程遥控」扫码或粘贴此口令；此口令含端到端加密密钥，切勿泄露给他人。）`,
+            content: `本机（${state.name} / ${roleLabel(state.role)}）绑定口令：\n${uri}\n（请在另一台设备的「设置 → Anywhere」扫码或粘贴此口令；此口令含端到端加密密钥，切勿泄露给他人。）`,
           }
         } catch (e) {
           return { content: `绑定失败：${e?.message || e}`, isError: true }
